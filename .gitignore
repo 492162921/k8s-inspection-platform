@@ -1,0 +1,43 @@
+# 环境变量与密钥
+.env
+*.kubeconfig
+kubeconfig
+*.pem
+*.key
+
+# Go
+/backend/bin/
+/backend/tmp/
+*.exe
+*.test
+*.out
+vendor/
+
+# Node / 前端
+node_modules/
+/frontend/dist/
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# 数据库与数据
+data/
+*.db
+*.sqlite
+*.dump
+
+# 日志
+logs/
+*.log
+
+# IDE / 系统
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 临时文件
+tmp/
+temp/
+*.tmp

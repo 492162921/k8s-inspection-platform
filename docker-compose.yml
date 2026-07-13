@@ -1,0 +1,33 @@
+# 本地一键启动编排（占位骨架，第二阶段随代码补全）
+# 当前仅定义数据库服务，backend / frontend 待实现后启用。
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: k8s-inspection-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-inspector}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_me}
+      POSTGRES_DB: ${DB_NAME:-k8s_inspection}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+  # TODO(第二阶段): 后端服务
+  # backend:
+  #   build: ./backend
+  #   depends_on: [db]
+  #   env_file: .env
+  #   ports: ["8080:8080"]
+
+  # TODO(第二阶段): 前端服务
+  # frontend:
+  #   build: ./frontend
+  #   depends_on: [backend]
+  #   ports: ["80:80"]
+
+volumes:
+  db_data:
