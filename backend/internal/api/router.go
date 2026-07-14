@@ -33,6 +33,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB) *gin.Engine {
 				clusters.GET("", middleware.RequirePermission("cluster:read"), h.ListClusters)
 				clusters.POST("", middleware.RequirePermission("cluster:write"), h.CreateCluster)
 				clusters.GET("/:id", middleware.RequirePermission("cluster:read"), h.GetCluster)
+				clusters.PUT("/:id", middleware.RequirePermission("cluster:write"), h.UpdateCluster)
 				clusters.DELETE("/:id", middleware.RequirePermission("cluster:write"), h.DeleteCluster)
 				clusters.GET("/:id/nodes", middleware.RequirePermission("cluster:read"), h.ClusterNodes)
 				clusters.POST("/:id/refresh", middleware.RequirePermission("cluster:write"), h.RefreshCluster)

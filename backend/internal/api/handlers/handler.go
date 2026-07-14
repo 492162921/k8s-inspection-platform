@@ -70,15 +70,16 @@ func (h *Handler) Me(c *gin.Context) {
 }
 
 func (h *Handler) ListClusters(c *gin.Context) {
-	var q model.PageQuery
+	var q model.ClusterListQuery
 	_ = c.ShouldBindQuery(&q)
+	page, pageSize := service.NormalizePage(q.Page, q.PageSize)
 	svc := &service.ClusterService{DB: h.DB, KubeDir: h.Cfg.KubeDir}
-	items, total, err := svc.List(q.Page, q.PageSize, "", "")
+	items, total, err := svc.List(page, pageSize, q.Name, q.Status)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
 		return
 	}
-	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: q.Page, PageSize: q.PageSize})
+	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
 func (h *Handler) CreateCluster(c *gin.Context) {
@@ -102,6 +103,26 @@ func (h *Handler) GetCluster(c *gin.Context) {
 	cluster, err := svc.Get(id)
 	if err != nil {
 		httputil.NotFound(c, err.Error())
+		return
+	}
+	httputil.OK(c, cluster)
+}
+
+func (h *Handler) UpdateCluster(c *gin.Context) {
+	id := parseID(c)
+	var req model.UpdateClusterRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httputil.BadRequest(c, err.Error())
+		return
+	}
+	svc := &service.ClusterService{DB: h.DB, KubeDir: h.Cfg.KubeDir}
+	cluster, err := svc.Update(id, req)
+	if err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
 		return
 	}
 	httputil.OK(c, cluster)
