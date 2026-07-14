@@ -177,10 +177,43 @@ type RuleService struct {
 	DB *gorm.DB
 }
 
-func (s *RuleService) List() ([]model.Rule, error) {
-	var rules []model.Rule
-	err := s.DB.Order("id asc").Find(&rules).Error
-	return rules, err
+func (s *RuleService) List(page, pageSize int, name, ruleType string, enabled *bool) ([]model.Rule, int64, error) {
+	page, pageSize = NormalizePage(page, pageSize)
+	var items []model.Rule
+	var total int64
+	q := s.DB.Model(&model.Rule{})
+	if name != "" {
+		q = q.Where("name LIKE ?", "%"+name+"%")
+	}
+	if ruleType != "" {
+		q = q.Where("rule_type = ?", ruleType)
+	}
+	if enabled != nil {
+		q = q.Where("enabled = ?", *enabled)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := q.Order("id asc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error
+	return items, total, err
+}
+
+func (s *RuleService) Delete(id uint64) error {
+	var count int64
+	if err := s.DB.Table("task_rules").Where("rule_id = ?", id).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return ErrConflict
+	}
+	res := s.DB.Delete(&model.Rule{}, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *RuleService) Create(req model.CreateRuleRequest) (*model.Rule, error) {

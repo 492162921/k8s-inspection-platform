@@ -82,7 +82,7 @@ func TestReportGenerateTemplate(t *testing.T) {
 func TestRuleThresholdUpdate(t *testing.T) {
 	db := testutil.NewTestDB(t)
 	ruleSvc := &service.RuleService{DB: db}
-	rules, _ := ruleSvc.List()
+	rules, _, _ := ruleSvc.List(1, 20, "", "", nil)
 	if len(rules) == 0 {
 		t.Fatal("no rules")
 	}

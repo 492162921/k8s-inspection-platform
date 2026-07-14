@@ -165,13 +165,16 @@ func (h *Handler) RefreshCluster(c *gin.Context) {
 }
 
 func (h *Handler) ListRules(c *gin.Context) {
+	var q model.RuleListQuery
+	_ = c.ShouldBindQuery(&q)
+	page, pageSize := service.NormalizePage(q.Page, q.PageSize)
 	svc := &service.RuleService{DB: h.DB}
-	rules, err := svc.List()
+	items, total, err := svc.List(page, pageSize, q.Name, q.RuleType, q.Enabled)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
 		return
 	}
-	httputil.OK(c, rules)
+	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
 func (h *Handler) CreateRule(c *gin.Context) {
@@ -203,6 +206,39 @@ func (h *Handler) UpdateRule(c *gin.Context) {
 		return
 	}
 	httputil.OK(c, rule)
+}
+
+func (h *Handler) PatchRuleEnabled(c *gin.Context) {
+	id := parseID(c)
+	var req model.PatchEnabledRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httputil.BadRequest(c, err.Error())
+		return
+	}
+	svc := &service.RuleService{DB: h.DB}
+	if err := svc.SetEnabled(id, req.Enabled); err != nil {
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, gin.H{"id": id, "enabled": req.Enabled})
+}
+
+func (h *Handler) DeleteRule(c *gin.Context) {
+	id := parseID(c)
+	svc := &service.RuleService{DB: h.DB}
+	if err := svc.Delete(id); err != nil {
+		if errors.Is(err, service.ErrConflict) {
+			httputil.BadRequest(c, "rule is referenced by tasks")
+			return
+		}
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, nil)
 }
 
 func (h *Handler) ListTasks(c *gin.Context) {
