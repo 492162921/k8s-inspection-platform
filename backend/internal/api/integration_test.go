@@ -132,10 +132,14 @@ func TestE2E_InspectionPipeline(t *testing.T) {
 	json.Unmarshal(parseResp(t, w).Data, &cluster)
 
 	w = doJSON(t, r, http.MethodGet, "/api/v1/rules", login.Token, nil)
-	var rules []struct{ ID uint64 `json:"id"` }
-	json.Unmarshal(parseResp(t, w).Data, &rules)
-	ids := make([]uint64, len(rules))
-	for i, ru := range rules {
+	var rulesPage struct {
+		Items []struct {
+			ID uint64 `json:"id"`
+		} `json:"items"`
+	}
+	json.Unmarshal(parseResp(t, w).Data, &rulesPage)
+	ids := make([]uint64, len(rulesPage.Items))
+	for i, ru := range rulesPage.Items {
 		ids[i] = ru.ID
 	}
 
