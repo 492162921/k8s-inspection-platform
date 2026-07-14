@@ -73,7 +73,7 @@ func (h *Handler) ListClusters(c *gin.Context) {
 	var q model.PageQuery
 	_ = c.ShouldBindQuery(&q)
 	svc := &service.ClusterService{DB: h.DB, KubeDir: h.Cfg.KubeDir}
-	items, total, err := svc.List(q.Page, q.PageSize)
+	items, total, err := svc.List(q.Page, q.PageSize, "", "")
 	if err != nil {
 		httputil.InternalError(c, err.Error())
 		return

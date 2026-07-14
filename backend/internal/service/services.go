@@ -44,12 +44,20 @@ type ClusterService struct {
 	KubeDir string
 }
 
-func (s *ClusterService) List(page, pageSize int) ([]model.Cluster, int64, error) {
+func (s *ClusterService) List(page, pageSize int, name, status string) ([]model.Cluster, int64, error) {
 	page, pageSize = NormalizePage(page, pageSize)
 	var items []model.Cluster
 	var total int64
 	q := s.DB.Model(&model.Cluster{})
-	q.Count(&total)
+	if name != "" {
+		q = q.Where("name LIKE ?", "%"+name+"%")
+	}
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	err := q.Order("id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error
 	return items, total, err
 }
@@ -83,6 +91,37 @@ func (s *ClusterService) Get(id uint64) (*model.Cluster, error) {
 		return nil, ErrNotFound
 	}
 	return &c, nil
+}
+
+func (s *ClusterService) Update(id uint64, req model.UpdateClusterRequest) (*model.Cluster, error) {
+	c, err := s.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	c.Name = req.Name
+	if strings.TrimSpace(req.Kubeconfig) != "" {
+		path, err := SaveKubeconfig(s.KubeDir, fmt.Sprintf("cluster-%d", id), req.Kubeconfig)
+		if err != nil {
+			return nil, err
+		}
+		c.KubeconfigPath = path
+		inspector := k8s.NewInspector(path)
+		if err := inspector.TestConnection(context.Background()); err != nil {
+			c.Status = "disconnected"
+			c.K8sVersion = ""
+			c.NodeCount = 0
+		} else {
+			c.Status = "connected"
+			c.K8sVersion, _ = inspector.GetVersion(context.Background())
+			if nodes, err := inspector.ListNodes(context.Background()); err == nil {
+				c.NodeCount = len(nodes)
+			}
+		}
+	}
+	if err := s.DB.Save(c).Error; err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 func (s *ClusterService) Delete(id uint64) error {
