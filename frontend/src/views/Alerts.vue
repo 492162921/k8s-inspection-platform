@@ -6,6 +6,24 @@
         <p class="section-desc">巡检命中异常规则后生成的告警记录。</p>
       </div>
     </div>
+
+    <div class="filters surface">
+      <el-select v-model="filters.status" clearable placeholder="状态" style="width: 150px">
+        <el-option label="全部" value="" />
+        <el-option label="open" value="open" />
+        <el-option label="acknowledged" value="acknowledged" />
+        <el-option label="closed" value="closed" />
+      </el-select>
+      <el-select v-model="filters.level" clearable placeholder="级别" style="width: 140px">
+        <el-option label="全部" value="" />
+        <el-option label="critical" value="critical" />
+        <el-option label="warning" value="warning" />
+        <el-option label="info" value="info" />
+      </el-select>
+      <el-input v-model="filters.rule_type" clearable placeholder="规则类型" style="width: 160px" />
+      <button class="btn btn-primary" type="button" @click="query">查询</button>
+    </div>
+
     <div class="surface table-wrap">
       <el-table :data="items" v-loading="loading" empty-text="暂无告警">
         <el-table-column prop="id" label="ID" width="80" />
@@ -16,33 +34,117 @@
         </el-table-column>
         <el-table-column prop="rule_type" label="规则" />
         <el-table-column prop="content" label="内容" />
-        <el-table-column prop="status" label="状态" width="100" />
+        <el-table-column prop="status" label="状态" width="120" />
+        <el-table-column label="操作" width="320">
+          <template #default="{ row }">
+            <button class="btn btn-ghost run" type="button" @click="setStatus(row.id, 'open')">open</button>
+            <button class="btn btn-ghost run" type="button" @click="setStatus(row.id, 'acknowledged')">确认</button>
+            <button class="btn btn-ghost run" type="button" @click="setStatus(row.id, 'closed')">关闭</button>
+            <button class="btn btn-ghost run" type="button" @click="remove(row.id)">删除</button>
+          </template>
+        </el-table-column>
       </el-table>
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, prev, pager, next, sizes"
+          @current-change="load"
+          @size-change="onSizeChange"
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { fetchAlerts } from '../api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { deleteAlert, fetchAlerts, patchAlertStatus } from '../api'
 
 const items = ref<any[]>([])
 const loading = ref(false)
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const filters = ref({ status: '', level: '', rule_type: '' })
 
-onMounted(async () => {
+async function load() {
   loading.value = true
   try {
-    const data: any = await fetchAlerts()
+    const data = await fetchAlerts({
+      page: page.value,
+      page_size: pageSize.value,
+      status: filters.value.status || undefined,
+      level: filters.value.level || undefined,
+      rule_type: filters.value.rule_type || undefined,
+    })
     items.value = data.items || []
+    total.value = data.total || 0
   } finally {
     loading.value = false
   }
-})
+}
+
+function query() {
+  page.value = 1
+  load()
+}
+
+function onSizeChange() {
+  page.value = 1
+  load()
+}
+
+async function setStatus(id: number, status: string) {
+  try {
+    await patchAlertStatus(id, status)
+    ElMessage.success('状态已更新')
+    load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '更新失败')
+  }
+}
+
+async function remove(id: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该告警？', '删除确认')
+    await deleteAlert(id)
+    ElMessage.success('已删除')
+    load()
+  } catch (e: any) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e?.response?.data?.message || e?.message || '删除失败')
+  }
+}
+
+onMounted(load)
 </script>
 
 <style scoped>
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
 .table-wrap {
   padding: 8px 12px 12px;
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 4px 4px;
+}
+.run {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  margin-right: 4px;
 }
 .level {
   font-family: var(--font-display);
