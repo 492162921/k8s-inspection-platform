@@ -58,3 +58,57 @@ type DashboardSummary struct {
 	TodayInspections  int64 `json:"today_inspections"`
 	ActiveAlerts      int64 `json:"active_alerts"`
 }
+
+type ClusterListQuery struct {
+	PageQuery
+	Name   string `form:"name"`
+	Status string `form:"status"`
+}
+
+type UpdateClusterRequest struct {
+	Name       string `json:"name" binding:"required"`
+	Kubeconfig string `json:"kubeconfig"` // 可选
+}
+
+type RuleListQuery struct {
+	PageQuery
+	Name     string `form:"name"`
+	RuleType string `form:"rule_type"`
+	Enabled  *bool  `form:"enabled"` // nil=不筛；指针以区分未传与 false
+}
+
+type PatchEnabledRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+type TaskListQuery struct {
+	PageQuery
+	Name      string `form:"name"`
+	ClusterID uint64 `form:"cluster_id"`
+	Status    string `form:"status"`
+}
+
+type UpdateTaskRequest struct {
+	Name      string   `json:"name" binding:"required"`
+	ClusterID uint64   `json:"cluster_id" binding:"required"`
+	CronExpr  string   `json:"cron_expr"`
+	RuleIDs   []uint64 `json:"rule_ids" binding:"required"`
+	Status    string   `json:"status"` // 可选：active / paused；空则保持原值
+}
+
+type AlertListQuery struct {
+	PageQuery
+	Status   string `form:"status"`
+	Level    string `form:"level"`
+	RuleType string `form:"rule_type"`
+}
+
+type PatchAlertStatusRequest struct {
+	Status string `json:"status" binding:"required"`
+}
+
+type ReportListQuery struct {
+	PageQuery
+	Title        string `form:"title"`
+	InspectionID uint64 `form:"inspection_id"`
+}

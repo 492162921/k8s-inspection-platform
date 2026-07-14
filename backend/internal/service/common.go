@@ -13,6 +13,7 @@ import (
 
 var ErrNotFound = errors.New("not found")
 var ErrInvalidCredentials = errors.New("invalid credentials")
+var ErrConflict = errors.New("conflict")
 
 type Services struct {
 	DB     *gorm.DB
