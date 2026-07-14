@@ -242,15 +242,16 @@ func (h *Handler) DeleteRule(c *gin.Context) {
 }
 
 func (h *Handler) ListTasks(c *gin.Context) {
-	var q model.PageQuery
+	var q model.TaskListQuery
 	_ = c.ShouldBindQuery(&q)
+	page, pageSize := service.NormalizePage(q.Page, q.PageSize)
 	svc := &service.TaskService{DB: h.DB}
-	items, total, err := svc.List(q.Page, q.PageSize)
+	items, total, err := svc.List(page, pageSize, q.Name, q.ClusterID, q.Status)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
 		return
 	}
-	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: q.Page, PageSize: q.PageSize})
+	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
 func (h *Handler) CreateTask(c *gin.Context) {
@@ -266,6 +267,55 @@ func (h *Handler) CreateTask(c *gin.Context) {
 		return
 	}
 	httputil.OK(c, task)
+}
+
+func (h *Handler) GetTask(c *gin.Context) {
+	id := parseID(c)
+	svc := &service.TaskService{DB: h.DB}
+	task, err := svc.Get(id)
+	if err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, task)
+}
+
+func (h *Handler) UpdateTask(c *gin.Context) {
+	id := parseID(c)
+	var req model.UpdateTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httputil.BadRequest(c, err.Error())
+		return
+	}
+	svc := &service.TaskService{DB: h.DB}
+	task, err := svc.Update(id, req)
+	if err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, task)
+}
+
+func (h *Handler) DeleteTask(c *gin.Context) {
+	id := parseID(c)
+	svc := &service.TaskService{DB: h.DB}
+	if err := svc.Delete(id); err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, nil)
 }
 
 func (h *Handler) RunTask(c *gin.Context) {

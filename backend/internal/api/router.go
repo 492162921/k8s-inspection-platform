@@ -54,6 +54,9 @@ func NewRouter(cfg *config.Config, db *gorm.DB) *gin.Engine {
 				tasks.POST("", middleware.RequirePermission("task:write"), h.CreateTask)
 				tasks.POST("/:id/run", middleware.RequirePermission("task:execute"), h.RunTask)
 				tasks.GET("/:id/inspections", middleware.RequirePermission("task:read"), h.TaskInspections)
+				tasks.GET("/:id", middleware.RequirePermission("task:read"), h.GetTask)
+				tasks.PUT("/:id", middleware.RequirePermission("task:write"), h.UpdateTask)
+				tasks.DELETE("/:id", middleware.RequirePermission("task:write"), h.DeleteTask)
 			}
 
 			alerts := auth.Group("/alerts")

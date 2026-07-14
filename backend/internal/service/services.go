@@ -251,13 +251,25 @@ type TaskService struct {
 	DB *gorm.DB
 }
 
-func (s *TaskService) List(page, pageSize int) ([]model.Task, int64, error) {
+func (s *TaskService) List(page, pageSize int, name string, clusterID uint64, status string) ([]model.Task, int64, error) {
 	page, pageSize = NormalizePage(page, pageSize)
 	var items []model.Task
 	var total int64
-	s.DB.Model(&model.Task{}).Count(&total)
-	err := s.DB.Preload("Cluster").Preload("Rules").Order("id desc").
-		Offset((page-1)*pageSize).Limit(pageSize).Find(&items).Error
+	q := s.DB.Model(&model.Task{})
+	if name != "" {
+		q = q.Where("name LIKE ?", "%"+name+"%")
+	}
+	if clusterID > 0 {
+		q = q.Where("cluster_id = ?", clusterID)
+	}
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := q.Preload("Cluster").Preload("Rules").Order("id desc").
+		Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error
 	return items, total, err
 }
 
@@ -279,6 +291,30 @@ func (s *TaskService) Get(id uint64) (*model.Task, error) {
 		return nil, ErrNotFound
 	}
 	return &t, nil
+}
+
+func (s *TaskService) Update(id uint64, req model.UpdateTaskRequest) (*model.Task, error) {
+	t, err := s.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	var rules []model.Rule
+	if err := s.DB.Where("id IN ?", req.RuleIDs).Find(&rules).Error; err != nil {
+		return nil, err
+	}
+	t.Name = req.Name
+	t.ClusterID = req.ClusterID
+	t.CronExpr = req.CronExpr
+	if req.Status != "" {
+		t.Status = req.Status
+	}
+	if err := s.DB.Model(t).Association("Rules").Replace(rules); err != nil {
+		return nil, err
+	}
+	if err := s.DB.Save(t).Error; err != nil {
+		return nil, err
+	}
+	return s.Get(id)
 }
 
 func (s *TaskService) Delete(id uint64) error {
