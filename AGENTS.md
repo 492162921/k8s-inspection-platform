@@ -45,19 +45,21 @@
 7. 控制版本：语义清晰的 commit。
 8. 同步文档：目录 / 命令 / 配置变化必须同步 `README.md` 与本文件。
 
-## 7. 验证命令（随阶段补全）
+## 7. 验证命令（质量门禁）
 
-> 当前处于需求工程阶段，代码未实现，以下命令为规划占位。实现后必须可运行。
-
-| 目的 | 命令（规划） |
+| 目的 | 命令 |
 |:---|:---|
 | 后端编译 | `cd backend && go build ./...` |
-| 后端测试 | `cd backend && go test ./...` |
-| 后端 lint | `cd backend && golangci-lint run` |
-| 前端依赖 | `cd frontend && npm install` |
+| 后端测试 | `cd backend && go test ./... -count=1` |
+| 后端覆盖率 | `cd backend && go test ./... -coverprofile=coverage.out` |
 | 前端构建 | `cd frontend && npm run build` |
-| 前端 lint | `cd frontend && npm run lint` |
-| 一键启动 | `docker compose up -d` |
+| 前端开发 | `cd frontend && npm run dev` |
+| 一键门禁(Win) | `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` |
+| 一键门禁(*nix) | `make verify` |
+| 一键启动 | `docker compose up -d --build` |
+| 健康检查 | `curl http://localhost:8080/api/v1/health` |
+
+**提交前硬门禁**：`go test ./...` 全绿 + `npm run build` 通过。测试使用隔离 SQLite（`internal/testutil`），不依赖外部数据库。CI 见 `.github/workflows/ci.yml`。
 
 ## 8. Commit 规范
 
@@ -83,3 +85,12 @@ feat|fix|docs|chore|refactor|test: scope - summary
 ## 10. 文档同步强制规则
 
 任何功能 / 命令 / 配置 / 目录 / 工作流变化，必须同步更新 `README.md` 与 `AGENTS.md`。不确定的内容用 `TODO` 标注，不允许猜测。
+
+## 11. 四阶段规范文档
+
+团队推广与汇报请优先阅读：
+
+- [docs/ai-rd-standards.md](docs/ai-rd-standards.md) — 研发规范最终版
+- [docs/ai-rd-workflow.md](docs/ai-rd-workflow.md) — 流程图
+- [docs/efficiency-analysis-report.md](docs/efficiency-analysis-report.md) — 效率分析
+- [docs/practice-summary-report.md](docs/practice-summary-report.md) — 汇报摘要

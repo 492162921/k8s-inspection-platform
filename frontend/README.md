@@ -1,19 +1,32 @@
 # 前端（Vue 3 + Element Plus）
 
-> 占位说明。第二阶段（AI 辅助架构设计与编码）实现。
+设计系统来自 **UI/UX Pro Max** skill（已安装到 `.cursor/skills/`），持久化规则见：
 
-规划结构：
+- `design-system/k8s-inspection-platform/MASTER.md`
+- `design-system/k8s-inspection-platform/pages/landing.md`
 
-```text
-frontend/
-├── src/
-│   ├── api/            # 后端接口封装
-│   ├── components/     # 通用组件
-│   ├── pages/          # 页面（集群、规则、任务、告警、Dashboard、报告）
-│   ├── store/          # 状态管理（Pinia）
-│   └── router/         # 路由与权限守卫
-├── public/
-└── vite.config.ts
+视觉方向：**Soft UI Evolution × Real-Time Ops**（石板深色 + 状态绿 Accent，Fira Code / Fira Sans）。
+
+## 开发
+
+```bash
+npm install
+npm run dev
 ```
 
-关键边界：前端状态不直接绑定后端数据库结构；接口类型优先从后端 OpenAPI / Swagger 派生。
+- 落地页：http://localhost:5173/
+- 登录：http://localhost:5173/login
+- 控制台：http://localhost:5173/app/dashboard
+
+## 页面
+
+| 路由 | 说明 |
+|:---|:---|
+| `/` | 落地页（Operations Landing） |
+| `/login` | 登录 |
+| `/app/dashboard` | 总览 KPI |
+| `/app/clusters` | 集群管理 |
+| `/app/rules` | 巡检规则 |
+| `/app/tasks` | 巡检任务 |
+| `/app/alerts` | 告警中心 |
+| `/app/reports` | 巡检报告 |

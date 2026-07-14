@@ -1,0 +1,31 @@
+package httputil
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+func OK(c *gin.Context, data interface{}) {
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "ok", "data": data})
+}
+
+func Fail(c *gin.Context, httpCode int, code int, msg string) {
+	c.JSON(httpCode, gin.H{"code": code, "message": msg})
+}
+
+func BadRequest(c *gin.Context, msg string) {
+	Fail(c, http.StatusBadRequest, 400, msg)
+}
+
+func Unauthorized(c *gin.Context, msg string) {
+	Fail(c, http.StatusUnauthorized, 401, msg)
+}
+
+func NotFound(c *gin.Context, msg string) {
+	Fail(c, http.StatusNotFound, 404, msg)
+}
+
+func InternalError(c *gin.Context, msg string) {
+	Fail(c, http.StatusInternalServerError, 500, msg)
+}

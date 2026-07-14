@@ -16,6 +16,7 @@ vendor/
 # Node / 前端
 node_modules/
 /frontend/dist/
+frontend/dist/
 npm-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
@@ -41,3 +42,10 @@ Thumbs.db
 tmp/
 temp/
 *.tmp
+
+# Git worktrees
+.worktrees/
+
+# 测试覆盖率产物
+backend/coverage/
+coverage/

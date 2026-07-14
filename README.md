@@ -1,82 +1,92 @@
 # AI 驱动 Kubernetes 资源巡检平台
 
-> 以 Vibe Coding（AI 原生研发流程）为方法论落地的实战项目：用 AI 协同完成「需求 → 设计 → 开发 → 测试 → 部署 → 迭代」的完整研发闭环。
-
-本项目是《Vibe Coding AI 原生研发流程落地实践计划》的实战载体，用于在一个月内验证并沉淀团队级 AI 研发能力与规范。
-
----
+> 以 Vibe Coding（AI 原生研发流程）为方法论落地的实战项目。
 
 ## 一句话定位
 
-一个面向云原生运维场景的多集群巡检平台：定时检查 Kubernetes 集群的 CPU / 内存 / Pod 异常等健康指标，异常时告警，并由 AI 自动生成巡检报告。
+多集群 Kubernetes 资源巡检平台：定时检查 CPU / 内存 / Pod 异常，异常告警，AI 生成巡检报告。
 
-## 目标用户
+## 技术栈
 
-- 运维 / SRE 工程师：配置巡检规则、查看告警、导出报告。
-- 平台管理员：接入集群、管理用户与角色（RBAC）。
-- 技术管理者：查看 Dashboard 大盘与巡检报告。
-
-## 一期核心功能
-
-| 模块 | 功能 |
+| 层 | 技术 |
 |:---|:---|
-| 集群管理 | 多集群统一接入，节点状态与命名空间管理 |
-| 巡检规则 | CPU / 内存水位、Pod 异常重启等规则库 |
-| 巡检任务 | Cron 定时调度，支持立即执行与周期任务 |
-| 告警中心 | 巡检异常实时通知，多渠道触达 |
-| 可视化 Dashboard | 集群资源统计与巡检历史可视化 |
-| RBAC 权限 | 基于角色的精细化访问控制 |
-| AI 巡检报告 | AI 自动生成多维度巡检报告 |
+| 后端 | Go + Gin + GORM + PostgreSQL |
+| 前端 | Vue 3 + Element Plus + Pinia + Vite |
+| 部署 | Docker Compose |
+| K8s | client-go（stub 可本地演示，后续接入真实集群） |
 
-## 技术选型
+## 快速开始
 
-| 层 | 技术 | 理由 |
-|:---|:---|:---|
-| 后端 | Go + Gin | 云原生适配好、性能高、并发强 |
-| 前端 | Vue 3 + Element Plus | 可视化开发效率高、组件生态成熟 |
-| 数据库 | PostgreSQL | 开源、对复杂数据模型支持好 |
-| 部署 | Docker + Docker Compose | 环境一致、易演示分发 |
-| K8s 交互 | client-go | 官方 SDK，直接访问集群 API |
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+- 前端：http://localhost
+- 后端 API：http://localhost:8080/api/v1/health
+- 默认账号：`admin` / `admin123`
+
+### 本地开发
+
+```bash
+cd backend && go run ./cmd/server
+cd frontend && npm install && npm run dev
+```
+
+- 落地页：http://localhost:5173/
+- 登录：http://localhost:5173/login （admin / admin123）
+- 控制台：http://localhost:5173/app/dashboard
+
+前端视觉由 **UI/UX Pro Max** 设计系统驱动（`.cursor/skills/` + `design-system/k8s-inspection-platform/`）。
 
 ## 目录结构
 
 ```text
 k8s-inspection-platform/
-├── README.md                 # 本文件：项目定位、安装、启动、目录
-├── AGENTS.md                 # AI Agent 操作边界与验证命令
-├── LICENSE                   # MIT
-├── .gitignore
-├── .env.example              # 环境变量样例（不含真实密钥）
-├── docker-compose.yml        # 本地一键启动（占位，后续阶段补全）
-├── docs/                     # 项目文档
-│   ├── prd.md                # 产品需求说明书（第一阶段产出）
-│   ├── functional-structure.md   # 功能结构图（第一阶段产出）
-│   ├── ai-prompt-guideline.md    # AI Prompt 规范（第一阶段产出）
-│   ├── architecture.md       # 系统架构（第二阶段补全）
-│   └── development.md         # 开发与协作说明（第二阶段补全）
-├── backend/                  # Go + Gin 后端（后续阶段实现）
-└── frontend/                 # Vue3 前端（后续阶段实现）
+├── docs/           # PRD、架构、Prompt 规范、开发说明
+├── backend/        # Go API + 巡检引擎
+├── frontend/       # Vue3 管理界面
+└── docker-compose.yml
 ```
 
 ## 当前进度
 
 - [x] 第一阶段 · AI 需求工程：PRD、功能结构图、AI Prompt 规范
-- [ ] 第二阶段 · AI 辅助架构设计与编码
-- [ ] 第三阶段 · AI 测试与质量治理
-- [ ] 第四阶段 · AI 研发规范沉淀与成果量化
+- [x] 第二阶段 · AI 辅助架构设计与编码：架构文档、前后端骨架、核心 API、巡检闭环
+- [x] 第三阶段 · AI 测试与质量治理：单元/集成测试、质量门禁、CI、测试报告
+- [x] 第四阶段 · AI 研发规范沉淀：研发规范、流程图、效率报告、汇报摘要
 
-详见 [docs/prd.md](docs/prd.md)。
+## 文档索引
 
-## 快速开始（后续阶段可用）
+| 文档 | 说明 |
+|:---|:---|
+| [docs/prd.md](docs/prd.md) | 产品需求说明书 |
+| [docs/architecture.md](docs/architecture.md) | 系统架构、ER、API |
+| [docs/development.md](docs/development.md) | 本地开发与联调 |
+| [docs/ai-prompt-guideline.md](docs/ai-prompt-guideline.md) | AI Prompt 规范 |
+| [docs/ai-coding-guideline.md](docs/ai-coding-guideline.md) | AI 编码规范 |
+| [docs/ai-testing-report.md](docs/ai-testing-report.md) | AI 测试实践报告 |
+| [docs/ai-rd-standards.md](docs/ai-rd-standards.md) | **AI 研发规范（最终版）** |
+| [docs/ai-rd-workflow.md](docs/ai-rd-workflow.md) | AI 研发流程图 |
+| [docs/efficiency-analysis-report.md](docs/efficiency-analysis-report.md) | 效率分析报告 |
+| [docs/practice-summary-report.md](docs/practice-summary-report.md) | 领导汇报摘要 |
+| [AGENTS.md](AGENTS.md) | AI Agent 操作手册 |
 
-> 当前处于需求工程阶段，代码尚未实现。以下命令为规划中的启动方式。
+## 验证命令
 
 ```bash
-cp .env.example .env      # 按需修改配置
-docker compose up -d      # 一键启动后端、前端、数据库
+cd backend && go build ./... && go test ./...
+cd frontend && npm run build
 ```
 
-## 相关文档
+一键质量门禁：
 
-- 方法论仓库：`../vibe-coding-cn/`
-- 落地计划：`../初步计划.md`、`../Vibe Coding AI原生研发流程落地实践计划.pptx`
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+```
+
+```bash
+# Git Bash / WSL / Linux
+make verify
+```
