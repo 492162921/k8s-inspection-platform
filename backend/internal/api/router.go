@@ -63,6 +63,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB) *gin.Engine {
 			{
 				alerts.GET("", middleware.RequirePermission("alert:read"), h.ListAlerts)
 				alerts.PATCH("/:id/status", middleware.RequirePermission("alert:write"), h.PatchAlertStatus)
+				alerts.DELETE("/:id", middleware.RequirePermission("alert:write"), h.DeleteAlert)
 			}
 
 			dashboard := auth.Group("/dashboard")

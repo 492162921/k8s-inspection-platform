@@ -343,29 +343,47 @@ func (h *Handler) TaskInspections(c *gin.Context) {
 }
 
 func (h *Handler) ListAlerts(c *gin.Context) {
-	var q model.PageQuery
+	var q model.AlertListQuery
 	_ = c.ShouldBindQuery(&q)
-	status := c.Query("status")
+	page, pageSize := service.NormalizePage(q.Page, q.PageSize)
 	svc := &service.AlertService{DB: h.DB}
-	items, total, err := svc.List(q.Page, q.PageSize, status)
+	items, total, err := svc.List(page, pageSize, q.Status, q.Level, q.RuleType)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
 		return
 	}
-	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: q.Page, PageSize: q.PageSize})
+	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
 func (h *Handler) PatchAlertStatus(c *gin.Context) {
 	id := parseID(c)
-	var body struct {
-		Status string `json:"status" binding:"required"`
-	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	var req model.PatchAlertStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		httputil.BadRequest(c, err.Error())
 		return
 	}
+	switch req.Status {
+	case "open", "acknowledged", "closed":
+	default:
+		httputil.BadRequest(c, "status must be open, acknowledged, or closed")
+		return
+	}
 	svc := &service.AlertService{DB: h.DB}
-	if err := svc.SetStatus(id, body.Status); err != nil {
+	if err := svc.SetStatus(id, req.Status); err != nil {
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, nil)
+}
+
+func (h *Handler) DeleteAlert(c *gin.Context) {
+	id := parseID(c)
+	svc := &service.AlertService{DB: h.DB}
+	if err := svc.Delete(id); err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
 		httputil.InternalError(c, err.Error())
 		return
 	}

@@ -471,7 +471,7 @@ type AlertService struct {
 	DB *gorm.DB
 }
 
-func (s *AlertService) List(page, pageSize int, status string) ([]model.Alert, int64, error) {
+func (s *AlertService) List(page, pageSize int, status, level, ruleType string) ([]model.Alert, int64, error) {
 	page, pageSize = NormalizePage(page, pageSize)
 	var items []model.Alert
 	var total int64
@@ -479,13 +479,32 @@ func (s *AlertService) List(page, pageSize int, status string) ([]model.Alert, i
 	if status != "" {
 		q = q.Where("status = ?", status)
 	}
-	q.Count(&total)
+	if level != "" {
+		q = q.Where("level = ?", level)
+	}
+	if ruleType != "" {
+		q = q.Where("rule_type = ?", ruleType)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	err := q.Order("id desc").Offset((page-1)*pageSize).Limit(pageSize).Find(&items).Error
 	return items, total, err
 }
 
 func (s *AlertService) SetStatus(id uint64, status string) error {
 	return s.DB.Model(&model.Alert{}).Where("id = ?", id).Update("status", status).Error
+}
+
+func (s *AlertService) Delete(id uint64) error {
+	res := s.DB.Delete(&model.Alert{}, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 type DashboardService struct {
