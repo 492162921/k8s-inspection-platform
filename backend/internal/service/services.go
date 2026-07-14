@@ -318,6 +318,13 @@ func (s *TaskService) Update(id uint64, req model.UpdateTaskRequest) (*model.Tas
 }
 
 func (s *TaskService) Delete(id uint64) error {
+	t, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if err := s.DB.Model(t).Association("Rules").Clear(); err != nil {
+		return err
+	}
 	res := s.DB.Delete(&model.Task{}, id)
 	if res.Error != nil {
 		return res.Error

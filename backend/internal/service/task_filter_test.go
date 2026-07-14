@@ -21,3 +21,35 @@ func TestTaskList_FilterClusterAndStatus(t *testing.T) {
 		t.Fatalf("total=%d err=%v items=%v", total, err, items)
 	}
 }
+
+func TestTaskDelete_ClearsRuleAssociations(t *testing.T) {
+	db := testutil.NewTestDB(t)
+	clusterSvc := &service.ClusterService{DB: db, KubeDir: t.TempDir()}
+	cluster, err := clusterSvc.Create("c1", "apiVersion: v1\nkind: Config")
+	if err != nil {
+		t.Fatalf("create cluster: %v", err)
+	}
+
+	ruleSvc := &service.RuleService{DB: db}
+	rule, err := ruleSvc.Create(model.CreateRuleRequest{
+		Name: "isolatable", RuleType: "node_cpu", Threshold: 80, Scope: "cluster",
+	})
+	if err != nil {
+		t.Fatalf("create rule: %v", err)
+	}
+
+	taskSvc := &service.TaskService{DB: db}
+	task, err := taskSvc.Create(model.CreateTaskRequest{
+		Name: "t1", ClusterID: cluster.ID, CronExpr: "*/5 * * * *", RuleIDs: []uint64{rule.ID},
+	})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	if err := taskSvc.Delete(task.ID); err != nil {
+		t.Fatalf("delete task: %v", err)
+	}
+	if err := ruleSvc.Delete(rule.ID); err != nil {
+		t.Fatalf("delete rule after task delete: %v", err)
+	}
+}
