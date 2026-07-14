@@ -573,13 +573,33 @@ func (s *ReportService) Get(id uint64) (*model.Report, error) {
 	return &r, nil
 }
 
-func (s *ReportService) List(page, pageSize int) ([]model.Report, int64, error) {
+func (s *ReportService) List(page, pageSize int, title string, inspectionID uint64) ([]model.Report, int64, error) {
 	page, pageSize = NormalizePage(page, pageSize)
 	var items []model.Report
 	var total int64
-	s.DB.Model(&model.Report{}).Count(&total)
-	err := s.DB.Order("id desc").Offset((page-1)*pageSize).Limit(pageSize).Find(&items).Error
+	q := s.DB.Model(&model.Report{})
+	if title != "" {
+		q = q.Where("title LIKE ?", "%"+title+"%")
+	}
+	if inspectionID > 0 {
+		q = q.Where("inspection_id = ?", inspectionID)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := q.Order("id desc").Offset((page-1)*pageSize).Limit(pageSize).Find(&items).Error
 	return items, total, err
+}
+
+func (s *ReportService) Delete(id uint64) error {
+	res := s.DB.Delete(&model.Report{}, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // bcryptCompare wraps bcrypt to keep auth_service import clean

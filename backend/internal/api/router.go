@@ -76,6 +76,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB) *gin.Engine {
 				reports.GET("", middleware.RequirePermission("report:read"), h.ListReports)
 				reports.GET("/:id", middleware.RequirePermission("report:read"), h.GetReport)
 				reports.POST("/generate", middleware.RequirePermission("report:write"), h.GenerateReport)
+				reports.DELETE("/:id", middleware.RequirePermission("report:write"), h.DeleteReport)
 			}
 		}
 	}

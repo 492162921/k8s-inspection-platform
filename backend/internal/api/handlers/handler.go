@@ -416,15 +416,16 @@ func (h *Handler) GenerateReport(c *gin.Context) {
 }
 
 func (h *Handler) ListReports(c *gin.Context) {
-	var q model.PageQuery
+	var q model.ReportListQuery
 	_ = c.ShouldBindQuery(&q)
+	page, pageSize := service.NormalizePage(q.Page, q.PageSize)
 	svc := &service.ReportService{DB: h.DB}
-	items, total, err := svc.List(q.Page, q.PageSize)
+	items, total, err := svc.List(page, pageSize, q.Title, q.InspectionID)
 	if err != nil {
 		httputil.InternalError(c, err.Error())
 		return
 	}
-	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: q.Page, PageSize: q.PageSize})
+	httputil.OK(c, model.PageResult{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
 func (h *Handler) GetReport(c *gin.Context) {
@@ -436,6 +437,20 @@ func (h *Handler) GetReport(c *gin.Context) {
 		return
 	}
 	httputil.OK(c, report)
+}
+
+func (h *Handler) DeleteReport(c *gin.Context) {
+	id := parseID(c)
+	svc := &service.ReportService{DB: h.DB}
+	if err := svc.Delete(id); err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, nil)
 }
 
 func parseID(c *gin.Context) uint64 {
