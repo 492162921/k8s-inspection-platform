@@ -1,7 +1,7 @@
 # 设计：集群 / 规则 / 任务 / 告警 / 报告 — 分页、条件查询与 CRUD
 
 日期：2026-07-14  
-状态：已确认  
+状态：已实现（feature/resource-crud-query）  
 范围：`k8s-inspection-platform` 控制台五类资源
 
 ## 1. 背景与目标
