@@ -5,43 +5,236 @@
         <h2 class="section-title">巡检规则</h2>
         <p class="section-desc">内置规则库：水位、重启次数、节点与 Pod 状态。</p>
       </div>
+      <button class="btn btn-primary" type="button" @click="openCreate">新建规则</button>
     </div>
+
+    <div class="filters surface">
+      <el-input v-model="filters.name" clearable placeholder="名称" style="width: 160px" />
+      <el-select v-model="filters.rule_type" clearable placeholder="规则类型" style="width: 180px">
+        <el-option label="全部" value="" />
+        <el-option v-for="t in ruleTypes" :key="t" :label="t" :value="t" />
+      </el-select>
+      <el-select v-model="filters.enabled" clearable placeholder="启用状态" style="width: 140px">
+        <el-option label="全部" value="" />
+        <el-option label="启用" value="true" />
+        <el-option label="停用" value="false" />
+      </el-select>
+      <button class="btn btn-primary" type="button" @click="query">查询</button>
+    </div>
+
     <div class="surface table-wrap">
       <el-table :data="rules" v-loading="loading" empty-text="暂无规则">
+        <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" />
         <el-table-column prop="rule_type" label="类型" />
         <el-table-column prop="threshold" label="阈值" width="100" />
+        <el-table-column prop="scope" label="范围" width="100" />
+        <el-table-column prop="namespace" label="命名空间" width="120" />
         <el-table-column prop="enabled" label="启用" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" effect="dark" round>
-              {{ row.enabled ? 'ON' : 'OFF' }}
-            </el-tag>
+            <el-switch
+              :model-value="row.enabled"
+              @change="(val: boolean) => toggleEnabled(row, val)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180">
+          <template #default="{ row }">
+            <button class="btn btn-ghost run" type="button" @click="openEdit(row)">编辑</button>
+            <button class="btn btn-ghost run" type="button" @click="remove(row.id)">删除</button>
           </template>
         </el-table-column>
       </el-table>
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, prev, pager, next, sizes"
+          @current-change="load"
+          @size-change="onSizeChange"
+        />
+      </div>
     </div>
+
+    <el-dialog v-model="dialog" :title="editingId ? '编辑规则' : '新建规则'" width="520px">
+      <el-form label-position="top">
+        <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="form.rule_type" style="width: 100%">
+            <el-option v-for="t in ruleTypes" :key="t" :label="t" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="阈值"><el-input-number v-model="form.threshold" :min="0" /></el-form-item>
+        <el-form-item label="范围">
+          <el-select v-model="form.scope" style="width: 100%">
+            <el-option label="cluster" value="cluster" />
+            <el-option label="namespace" value="namespace" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="命名空间"><el-input v-model="form.namespace" placeholder="可选" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <button class="btn btn-ghost" type="button" @click="dialog = false">取消</button>
+        <button class="btn btn-primary" type="button" @click="submit">确定</button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { fetchRules } from '../api'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  createRule,
+  deleteRule,
+  fetchRules,
+  patchRuleEnabled,
+  updateRule,
+} from '../api'
+
+const ruleTypes = [
+  'cpu_high',
+  'mem_high',
+  'pod_restart',
+  'pod_not_running',
+  'node_not_ready',
+]
 
 const rules = ref<any[]>([])
 const loading = ref(false)
+const dialog = ref(false)
+const editingId = ref<number | null>(null)
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const filters = ref({ name: '', rule_type: '', enabled: '' })
+const form = ref({
+  name: '',
+  rule_type: 'cpu_high',
+  threshold: 80,
+  scope: 'cluster',
+  namespace: '',
+})
 
-onMounted(async () => {
+async function load() {
   loading.value = true
   try {
-    rules.value = (await fetchRules()) as any[]
+    const params: Record<string, unknown> = {
+      page: page.value,
+      page_size: pageSize.value,
+      name: filters.value.name || undefined,
+      rule_type: filters.value.rule_type || undefined,
+    }
+    if (filters.value.enabled === 'true') params.enabled = true
+    if (filters.value.enabled === 'false') params.enabled = false
+    const data = await fetchRules(params)
+    rules.value = data.items || []
+    total.value = data.total || 0
   } finally {
     loading.value = false
   }
-})
+}
+
+function query() {
+  page.value = 1
+  load()
+}
+
+function onSizeChange() {
+  page.value = 1
+  load()
+}
+
+function openCreate() {
+  editingId.value = null
+  form.value = {
+    name: '',
+    rule_type: 'cpu_high',
+    threshold: 80,
+    scope: 'cluster',
+    namespace: '',
+  }
+  dialog.value = true
+}
+
+function openEdit(row: any) {
+  editingId.value = row.id
+  form.value = {
+    name: row.name,
+    rule_type: row.rule_type,
+    threshold: row.threshold,
+    scope: row.scope || 'cluster',
+    namespace: row.namespace || '',
+  }
+  dialog.value = true
+}
+
+async function submit() {
+  try {
+    if (editingId.value) {
+      await updateRule(editingId.value, form.value)
+      ElMessage.success('规则已更新')
+    } else {
+      await createRule(form.value)
+      ElMessage.success('规则已创建')
+    }
+    dialog.value = false
+    load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '操作失败')
+  }
+}
+
+async function toggleEnabled(row: any, enabled: boolean) {
+  const prev = row.enabled
+  row.enabled = enabled
+  try {
+    await patchRuleEnabled(row.id, enabled)
+    ElMessage.success(enabled ? '已启用' : '已停用')
+  } catch (e: any) {
+    row.enabled = prev
+    ElMessage.error(e?.response?.data?.message || e?.message || '更新失败')
+  }
+}
+
+async function remove(id: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该规则？', '删除确认')
+    await deleteRule(id)
+    ElMessage.success('已删除')
+    load()
+  } catch (e: any) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e?.response?.data?.message || e?.message || '删除失败')
+  }
+}
+
+onMounted(load)
 </script>
 
 <style scoped>
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
 .table-wrap {
   padding: 8px 12px 12px;
+}
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 4px 4px;
+}
+.run {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  margin-right: 4px;
 }
 </style>
