@@ -318,7 +318,14 @@ func (s *TaskService) Update(id uint64, req model.UpdateTaskRequest) (*model.Tas
 }
 
 func (s *TaskService) Delete(id uint64) error {
-	return s.DB.Delete(&model.Task{}, id).Error
+	res := s.DB.Delete(&model.Task{}, id)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *TaskService) SetStatus(id uint64, status string) error {
