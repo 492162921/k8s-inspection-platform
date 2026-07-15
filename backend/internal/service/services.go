@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/k8s"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/model"
+	"github.com/yaoshi/k8s-inspection-platform/backend/internal/notify"
 	"gorm.io/gorm"
 )
 
@@ -470,6 +472,7 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 	s.DB.Save(inspection)
 
 	if anomalyCount > 0 {
+		var samples []string
 		for _, d := range details {
 			if !d.IsAnomaly {
 				continue
@@ -483,8 +486,25 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 				Status: "open", Content: d.ResourceName + ": " + d.Message,
 			}
 			s.DB.Create(&alert)
+			if len(samples) < 5 {
+				samples = append(samples, d.ResourceName+": "+d.Message)
+			}
 		}
-		_ = alertWebhook // TODO: HTTP POST webhook
+		if strings.TrimSpace(alertWebhook) != "" {
+			clusterName := ""
+			if task.Cluster != nil {
+				clusterName = task.Cluster.Name
+			}
+			if err := notify.PostAlertWebhook(alertWebhook, notify.AlertPayload{
+				TaskID: task.ID, TaskName: task.Name, ClusterName: clusterName,
+				InspectionID: inspection.ID, AnomalyCount: anomalyCount,
+				Summary: summary, Samples: samples,
+			}); err != nil {
+				log.Printf("webhook: send failed task=%d inspection=%d: %v", task.ID, inspection.ID, err)
+			} else {
+				log.Printf("webhook: sent task=%d inspection=%d anomalies=%d", task.ID, inspection.ID, anomalyCount)
+			}
+		}
 	}
 
 	return inspection, nil

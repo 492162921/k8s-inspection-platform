@@ -79,7 +79,7 @@
 
 1. 接入真实 Kubernetes（client-go）— 已支持；需保证 API 网络可达  
 2. Cron 定时巡检 — **已实现**（进程内 robfig/cron，重叠跳过）  
-3. Webhook 告警（HTTP 通知仍待补齐）  
+3. Webhook 告警 — **已实现**（异常时推钉钉，消息含关键词「日志」「信息」）  
 4. 大模型 AI 报告（非模板降级）  
 5. 团队规范推广与培训  
 6. AI Code Review / 需求平台化探索
