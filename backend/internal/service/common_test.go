@@ -22,4 +22,8 @@ func TestNormalizePage(t *testing.T) {
 	if p != 1 || s != 20 {
 		t.Fatalf("unexpected page normalize: %d %d", p, s)
 	}
+	p, s = NormalizePageMax(2, 1000, 1000)
+	if p != 2 || s != 1000 {
+		t.Fatalf("NormalizePageMax: %d %d", p, s)
+	}
 }

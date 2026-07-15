@@ -116,3 +116,75 @@ func emptyDash(s string) string {
 	}
 	return s
 }
+
+// PostReportWebhook 将报告推送到钉钉（或通用 webhook）。正文含关键词「日志」「信息」。
+func PostReportWebhook(webhookURL string, title, contentMD string, reportID, inspectionID uint64) error {
+	webhookURL = strings.TrimSpace(webhookURL)
+	if webhookURL == "" {
+		return fmt.Errorf("ALERT_WEBHOOK_URL 未配置")
+	}
+
+	// 钉钉单条消息有长度限制，截断正文并保留结构
+	bodyText := contentMD
+	const maxLen = 3500
+	if len([]rune(bodyText)) > maxLen {
+		runes := []rune(bodyText)
+		bodyText = string(runes[:maxLen]) + "\n\n…（内容过长已截断，请在平台查看完整报告）\n"
+	}
+
+	var content strings.Builder
+	content.WriteString("【日志】【信息】Kubernetes 巡检报告推送\n")
+	content.WriteString(fmt.Sprintf("标题: %s\n", emptyDash(title)))
+	content.WriteString(fmt.Sprintf("报告ID: %d | 巡检ID: %d\n\n", reportID, inspectionID))
+	content.WriteString(bodyText)
+
+	var body any
+	if strings.Contains(webhookURL, "oapi.dingtalk.com") {
+		body = map[string]any{
+			"msgtype": "markdown",
+			"markdown": map[string]string{
+				"title": "【日志】【信息】巡检报告",
+				"text":  content.String(),
+			},
+		}
+	} else {
+		body = map[string]any{
+			"event":         "report_push",
+			"report_id":     reportID,
+			"inspection_id": inspectionID,
+			"title":         title,
+			"content_md":    contentMD,
+			"message":       content.String(),
+		}
+	}
+
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequest(http.MethodPost, webhookURL, bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("webhook http %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+	}
+	if strings.Contains(webhookURL, "oapi.dingtalk.com") {
+		var ding struct {
+			ErrCode int    `json:"errcode"`
+			ErrMsg  string `json:"errmsg"`
+		}
+		if json.Unmarshal(respBody, &ding) == nil && ding.ErrCode != 0 {
+			return fmt.Errorf("dingtalk errcode=%d errmsg=%s", ding.ErrCode, ding.ErrMsg)
+		}
+	}
+	return nil
+}

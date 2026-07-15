@@ -50,6 +50,11 @@
         <el-table-column prop="rule_type" label="规则" />
         <el-table-column prop="content" label="内容" />
         <el-table-column prop="status" label="状态" width="120" />
+        <el-table-column label="采集时间" width="180">
+          <template #default="{ row }">
+            {{ formatTime(row.collected_at || row.created_at) }}
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="320">
           <template #default="{ row }">
             <button class="btn btn-ghost run" type="button" @click="setStatus(row.id, 'open')">open</button>
@@ -64,7 +69,7 @@
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
-          :page-sizes="[10, 20, 50, 100]"
+          :page-sizes="[10, 20, 50, 100, 500, 1000]"
           layout="total, sizes, prev, pager, next"
           @current-change="load"
           @size-change="onSizeChange"
@@ -86,6 +91,17 @@ const pageSize = ref(20)
 const total = ref(0)
 const filters = ref({ status: '', level: '', rule_type: '' })
 const selectedIds = ref<number[]>([])
+
+function formatTime(v: string) {
+  if (!v) return '-'
+  try {
+    const d = new Date(v)
+    if (Number.isNaN(d.getTime()) || d.getFullYear() < 2000) return '-'
+    return d.toLocaleString()
+  } catch {
+    return v
+  }
+}
 
 async function load() {
   loading.value = true

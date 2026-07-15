@@ -147,6 +147,16 @@ func (s *Scheduler) fire(taskID uint64, taskName, expr string) {
 	}
 	log.Printf("scheduler: FIRE done task id=%d name=%q inspection_id=%d status=%s anomalies=%d duration=%s",
 		taskID, taskName, inspID, status, anom, elapsed)
+
+	// 定时巡检完成后自动生成正式报告
+	if inspID > 0 {
+		reportSvc := &service.ReportService{DB: s.db}
+		if report, genErr := reportSvc.Generate(inspID); genErr != nil {
+			log.Printf("scheduler: auto-report failed inspection=%d: %v", inspID, genErr)
+		} else {
+			log.Printf("scheduler: auto-report created report_id=%d inspection=%d title=%q", report.ID, inspID, report.Title)
+		}
+	}
 }
 
 func (s *Scheduler) logRegisteredSnapshot() {

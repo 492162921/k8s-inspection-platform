@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -472,6 +473,10 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 	s.DB.Save(inspection)
 
 	if anomalyCount > 0 {
+		collectedAt := inspection.StartedAt
+		if collectedAt.IsZero() {
+			collectedAt = time.Now()
+		}
 		var samples []string
 		for _, d := range details {
 			if !d.IsAnomaly {
@@ -484,6 +489,7 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 			alert := model.Alert{
 				InspectionID: inspection.ID, RuleType: d.RuleType, Level: level,
 				Status: "open", Content: d.ResourceName + ": " + d.Message,
+				CollectedAt: collectedAt,
 			}
 			s.DB.Create(&alert)
 			if len(samples) < 5 {
@@ -515,7 +521,7 @@ type AlertService struct {
 }
 
 func (s *AlertService) List(page, pageSize int, status, level, ruleType string) ([]model.Alert, int64, error) {
-	page, pageSize = NormalizePage(page, pageSize)
+	page, pageSize = NormalizePageMax(page, pageSize, 1000)
 	var items []model.Alert
 	var total int64
 	q := s.DB.Model(&model.Alert{})
@@ -531,7 +537,7 @@ func (s *AlertService) List(page, pageSize int, status, level, ruleType string) 
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	err := q.Order("id desc").Offset((page-1)*pageSize).Limit(pageSize).Find(&items).Error
+	err := q.Order("id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error
 	return items, total, err
 }
 
@@ -580,36 +586,143 @@ type ReportService struct {
 
 func (s *ReportService) Generate(inspectionID uint64) (*model.Report, error) {
 	var inspection model.Inspection
-	if err := s.DB.Preload("Details").First(&inspection, inspectionID).Error; err != nil {
+	if err := s.DB.First(&inspection, inspectionID).Error; err != nil {
 		return nil, ErrNotFound
 	}
 	var details []model.InspectionDetail
-	s.DB.Where("inspection_id = ?", inspectionID).Find(&details)
+	s.DB.Where("inspection_id = ?", inspectionID).Order("is_anomaly desc, id asc").Find(&details)
 
-	var sb strings.Builder
-	sb.WriteString("# 巡检报告\n\n")
-	sb.WriteString(fmt.Sprintf("## 健康总结\n\n巡检 ID %d，异常 %d 项。\n\n", inspection.ID, inspection.AnomalyCount))
-	sb.WriteString("## 异常项清单\n\n")
-	hasAnomaly := false
-	for _, d := range details {
-		if d.IsAnomaly {
-			hasAnomaly = true
-			sb.WriteString(fmt.Sprintf("- **%s** %s: %s\n", d.RuleType, d.ResourceName, d.Message))
+	var task model.Task
+	_ = s.DB.Preload("Cluster").Preload("Rules").First(&task, inspection.TaskID).Error
+
+	clusterName := "-"
+	taskName := fmt.Sprintf("#%d", inspection.TaskID)
+	if task.ID != 0 {
+		taskName = task.Name
+		if task.Cluster != nil {
+			clusterName = task.Cluster.Name
 		}
 	}
-	if !hasAnomaly {
-		sb.WriteString("未发现异常。\n")
-	}
-	sb.WriteString("\n## 处置建议\n\n")
-	if hasAnomaly {
-		sb.WriteString("请优先处理 critical 级别告警，并复核资源水位与 Pod 重启原因。\n")
-	} else {
-		sb.WriteString("集群状态良好，建议保持当前巡检频率。\n")
+
+	started := inspection.StartedAt.Format("2006-01-02 15:04:05")
+	finished := "-"
+	duration := "-"
+	if inspection.FinishedAt != nil {
+		finished = inspection.FinishedAt.Format("2006-01-02 15:04:05")
+		duration = inspection.FinishedAt.Sub(inspection.StartedAt).Round(time.Millisecond).String()
 	}
 
+	var anomalies []model.InspectionDetail
+	var normals int
+	byRule := map[string]int{}
+	byLevelHint := map[string]int{} // critical-ish vs warning by rule type naming
+	for _, d := range details {
+		if d.IsAnomaly {
+			anomalies = append(anomalies, d)
+			byRule[d.RuleType]++
+			if strings.Contains(d.RuleType, "not") {
+				byLevelHint["critical"]++
+			} else {
+				byLevelHint["warning"]++
+			}
+		} else {
+			normals++
+		}
+	}
+
+	health := "健康"
+	if inspection.AnomalyCount > 0 {
+		health = "存在异常"
+	}
+	if inspection.AnomalyCount >= 20 {
+		health = "需重点关注"
+	}
+
+	var sb strings.Builder
+	sb.WriteString("# Kubernetes 集群巡检报告\n\n")
+	sb.WriteString("---\n\n")
+	sb.WriteString("## 一、报告信息\n\n")
+	sb.WriteString("| 项目 | 内容 |\n| --- | --- |\n")
+	sb.WriteString(fmt.Sprintf("| 报告标题 | %s 集群巡检报告 |\n", clusterName))
+	sb.WriteString(fmt.Sprintf("| 巡检编号 | #%d |\n", inspection.ID))
+	sb.WriteString(fmt.Sprintf("| 关联任务 | %s（ID=%d） |\n", taskName, inspection.TaskID))
+	sb.WriteString(fmt.Sprintf("| 目标集群 | %s |\n", clusterName))
+	sb.WriteString(fmt.Sprintf("| 开始时间 | %s |\n", started))
+	sb.WriteString(fmt.Sprintf("| 结束时间 | %s |\n", finished))
+	sb.WriteString(fmt.Sprintf("| 执行耗时 | %s |\n", duration))
+	sb.WriteString(fmt.Sprintf("| 巡检状态 | %s |\n", inspection.Status))
+	sb.WriteString(fmt.Sprintf("| 生成时间 | %s |\n\n", time.Now().Format("2006-01-02 15:04:05")))
+
+	sb.WriteString("## 二、执行结论\n\n")
+	sb.WriteString(fmt.Sprintf("**总体结论：%s**\n\n", health))
+	sb.WriteString(fmt.Sprintf("本次巡检共检查指标项 **%d** 条，其中异常 **%d** 条，正常 **%d** 条。",
+		len(details), len(anomalies), normals))
+	if inspection.Summary != "" {
+		sb.WriteString(fmt.Sprintf("系统摘要：%s\n\n", inspection.Summary))
+	} else {
+		sb.WriteString("\n\n")
+	}
+
+	sb.WriteString("### 2.1 规则命中统计\n\n")
+	if len(byRule) == 0 {
+		sb.WriteString("本次未触发任何异常规则。\n\n")
+	} else {
+		sb.WriteString("| 规则类型 | 异常数量 |\n| --- | ---: |\n")
+		keys := make([]string, 0, len(byRule))
+		for k := range byRule {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			sb.WriteString(fmt.Sprintf("| `%s` | %d |\n", k, byRule[k]))
+		}
+		sb.WriteString("\n")
+		sb.WriteString(fmt.Sprintf("其中偏 critical 类（如 NotReady / 非 Running）约 **%d** 项，其余 warning 类约 **%d** 项。\n\n",
+			byLevelHint["critical"], byLevelHint["warning"]))
+	}
+
+	sb.WriteString("## 三、异常明细\n\n")
+	if len(anomalies) == 0 {
+		sb.WriteString("未发现需处置的异常项。集群在当前规则集下运行正常。\n\n")
+	} else {
+		sb.WriteString("| 序号 | 规则 | 资源类型 | 资源名称 | 观测结果 |\n| ---: | --- | --- | --- | --- |\n")
+		limit := len(anomalies)
+		if limit > 50 {
+			limit = 50
+		}
+		for i := 0; i < limit; i++ {
+			d := anomalies[i]
+			sb.WriteString(fmt.Sprintf("| %d | `%s` | %s | %s | %s |\n",
+				i+1, d.RuleType, d.ResourceType, d.ResourceName, d.Message))
+		}
+		if len(anomalies) > 50 {
+			sb.WriteString(fmt.Sprintf("\n> 另有 %d 条异常未完整列出，请在告警中心按巡检编号筛选查看。\n", len(anomalies)-50))
+		}
+		sb.WriteString("\n")
+	}
+
+	sb.WriteString("## 四、处置与改进建议\n\n")
+	if len(anomalies) == 0 {
+		sb.WriteString("1. 保持现有巡检频率与规则阈值配置。\n")
+		sb.WriteString("2. 建议定期复核 RBAC 与 kubeconfig 权限，确保巡检只读账号可用。\n")
+		sb.WriteString("3. 若需观测 CPU/内存利用率，请确认集群已部署 metrics-server。\n\n")
+	} else {
+		sb.WriteString("1. **优先处理**节点 NotReady、Pod 非 Running 等可用性类异常，确认节点网络与 kubelet 状态。\n")
+		sb.WriteString("2. 对 Pod 重启超阈项，结合事件与容器日志定位探针失败、OOM 或镜像拉取问题。\n")
+		sb.WriteString("3. 对资源水位类告警，评估 HPA/容量扩容或优化工作负载资源请求与限制。\n")
+		sb.WriteString("4. 在平台「告警中心」闭环处理：确认 → 关闭；重大项请同步运维值班记录。\n")
+		sb.WriteString("5. 建议在下一周期对比异常数量趋势，评估治理效果。\n\n")
+	}
+
+	sb.WriteString("## 五、附录\n\n")
+	sb.WriteString("- 本报告由 **KubePulse / 曜石巡检平台** 自动或人工生成。\n")
+	sb.WriteString("- 报告基于巡检当时只读采样结果，不构成对生产变更的执行指令。\n")
+	sb.WriteString("- 如需推送至协作群，请使用报告页「报告推送」功能（钉钉消息含规定关键词）。\n")
+
+	title := fmt.Sprintf("%s 巡检报告 · #%d · %s", clusterName, inspection.ID, time.Now().Format("2006-01-02"))
 	report := &model.Report{
 		InspectionID: inspectionID,
-		Title:        fmt.Sprintf("巡检报告 #%d", inspectionID),
+		Title:        title,
 		ContentMD:    sb.String(),
 		Source:       "template",
 	}
@@ -622,6 +735,14 @@ func (s *ReportService) Get(id uint64) (*model.Report, error) {
 		return nil, ErrNotFound
 	}
 	return &r, nil
+}
+
+func (s *ReportService) Push(id uint64, webhookURL string) error {
+	r, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	return notify.PostReportWebhook(webhookURL, r.Title, r.ContentMD, r.ID, r.InspectionID)
 }
 
 func (s *ReportService) List(page, pageSize int, title string, inspectionID uint64) ([]model.Report, int64, error) {

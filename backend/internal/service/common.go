@@ -128,10 +128,18 @@ func SaveKubeconfig(dir, name, content string) (string, error) {
 }
 
 func NormalizePage(page, pageSize int) (int, int) {
+	return NormalizePageMax(page, pageSize, 100)
+}
+
+// NormalizePageMax 允许指定 pageSize 上限（告警列表可至 1000）
+func NormalizePageMax(page, pageSize, maxSize int) (int, int) {
 	if page < 1 {
 		page = 1
 	}
-	if pageSize < 1 || pageSize > 100 {
+	if maxSize < 1 {
+		maxSize = 100
+	}
+	if pageSize < 1 || pageSize > maxSize {
 		pageSize = 20
 	}
 	return page, pageSize

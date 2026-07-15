@@ -1,13 +1,13 @@
 package handlers
 
 import (
-	"strconv"
-
 	"errors"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yaoshi/k8s-inspection-platform/backend/internal/httputil"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/config"
+	"github.com/yaoshi/k8s-inspection-platform/backend/internal/httputil"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/middleware"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/model"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/service"
@@ -367,7 +367,7 @@ func (h *Handler) TaskInspections(c *gin.Context) {
 func (h *Handler) ListAlerts(c *gin.Context) {
 	var q model.AlertListQuery
 	_ = c.ShouldBindQuery(&q)
-	page, pageSize := service.NormalizePage(q.Page, q.PageSize)
+	page, pageSize := service.NormalizePageMax(q.Page, q.PageSize, 1000)
 	svc := &service.AlertService{DB: h.DB}
 	items, total, err := svc.List(page, pageSize, q.Status, q.Level, q.RuleType)
 	if err != nil {
@@ -488,6 +488,24 @@ func (h *Handler) DeleteReport(c *gin.Context) {
 		return
 	}
 	httputil.OK(c, nil)
+}
+
+func (h *Handler) PushReport(c *gin.Context) {
+	id := parseID(c)
+	if strings.TrimSpace(h.Cfg.AlertWebhook) == "" {
+		httputil.BadRequest(c, "ALERT_WEBHOOK_URL 未配置")
+		return
+	}
+	svc := &service.ReportService{DB: h.DB}
+	if err := svc.Push(id, h.Cfg.AlertWebhook); err != nil {
+		if errors.Is(err, service.ErrNotFound) {
+			httputil.NotFound(c, err.Error())
+			return
+		}
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, gin.H{"pushed": true, "report_id": id})
 }
 
 func parseID(c *gin.Context) uint64 {

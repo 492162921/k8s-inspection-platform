@@ -52,3 +52,4 @@ export const getReport = (id: number) => http.get(`/reports/${id}`)
 export const generateReport = (inspection_id: number) =>
   http.post('/reports/generate', { inspection_id })
 export const deleteReport = (id: number) => http.delete(`/reports/${id}`)
+export const pushReport = (id: number) => http.post(`/reports/${id}/push`)

@@ -3,7 +3,7 @@
     <div class="toolbar">
       <div>
         <h2 class="section-title">巡检报告</h2>
-        <p class="section-desc">基于巡检记录生成结构化报告（当前为模板降级）。</p>
+        <p class="section-desc">巡检结束后可生成正式报告；定时任务完成后将自动生成。支持推送至钉钉。</p>
       </div>
       <button class="btn btn-primary" type="button" @click="genDialog = true">生成报告</button>
     </div>
@@ -23,6 +23,7 @@
         <p class="meta">巡检 ID：{{ row.inspection_id }} · 报告 #{{ row.id }}</p>
         <div class="actions">
           <button class="btn btn-ghost run" type="button" @click="openDetail(row.id)">详情</button>
+          <button class="btn btn-ghost run" type="button" @click="push(row.id)">报告推送</button>
           <button class="btn btn-ghost run" type="button" @click="remove(row.id)">删除</button>
         </div>
       </article>
@@ -53,9 +54,12 @@
       </template>
     </el-dialog>
 
-    <el-drawer v-model="detailOpen" title="报告详情" size="480px">
+    <el-drawer v-model="detailOpen" title="报告详情" size="640px">
       <div v-loading="detailLoading">
         <h3 v-if="detail">{{ detail.title || `报告 #${detail.id}` }}</h3>
+        <div v-if="detail" class="drawer-actions">
+          <button class="btn btn-primary run" type="button" @click="push(detail.id)">报告推送</button>
+        </div>
         <pre class="md">{{ detail?.content_md || '' }}</pre>
       </div>
     </el-drawer>
@@ -65,7 +69,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { deleteReport, fetchReports, generateReport, getReport } from '../api'
+import { deleteReport, fetchReports, generateReport, getReport, pushReport } from '../api'
 
 const items = ref<any[]>([])
 const loading = ref(false)
@@ -142,6 +146,17 @@ async function remove(id: number) {
   }
 }
 
+async function push(id: number) {
+  try {
+    await ElMessageBox.confirm('将把报告推送到已配置的钉钉 Webhook，是否继续？', '报告推送')
+    await pushReport(id)
+    ElMessage.success('报告已推送')
+  } catch (e: any) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e?.response?.data?.message || e?.message || '推送失败')
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -185,6 +200,9 @@ onMounted(load)
 .actions {
   display: flex;
   gap: 8px;
+}
+.drawer-actions {
+  margin: 8px 0 14px;
 }
 .run {
   min-height: 32px;

@@ -88,6 +88,7 @@ type Alert struct {
 	Level        string    `gorm:"size:16;default:warning" json:"level"`
 	Status       string    `gorm:"size:16;default:open" json:"status"`
 	Content      string    `gorm:"type:text" json:"content"`
+	CollectedAt  time.Time `json:"collected_at"` // 采集时间（巡检采集时刻）
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }
