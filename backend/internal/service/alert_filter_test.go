@@ -33,3 +33,21 @@ func TestAlertDelete(t *testing.T) {
 		t.Fatalf("count=%d", count)
 	}
 }
+
+func TestAlertDeleteBatch(t *testing.T) {
+	db := testutil.NewTestDB(t)
+	a1 := &model.Alert{Level: "warning", Status: "open", Content: "x"}
+	a2 := &model.Alert{Level: "critical", Status: "closed", Content: "y"}
+	_ = db.Create(a1).Error
+	_ = db.Create(a2).Error
+	svc := &service.AlertService{DB: db}
+	n, err := svc.DeleteBatch([]uint64{a1.ID, a2.ID})
+	if err != nil || n != 2 {
+		t.Fatalf("deleted=%d err=%v", n, err)
+	}
+	var count int64
+	db.Model(&model.Alert{}).Count(&count)
+	if count != 0 {
+		t.Fatalf("want 0 left, got %d", count)
+	}
+}

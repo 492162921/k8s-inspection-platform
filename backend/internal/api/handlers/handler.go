@@ -412,6 +412,21 @@ func (h *Handler) DeleteAlert(c *gin.Context) {
 	httputil.OK(c, nil)
 }
 
+func (h *Handler) BatchDeleteAlerts(c *gin.Context) {
+	var req model.BatchDeleteAlertsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httputil.BadRequest(c, err.Error())
+		return
+	}
+	svc := &service.AlertService{DB: h.DB}
+	n, err := svc.DeleteBatch(req.IDs)
+	if err != nil {
+		httputil.InternalError(c, err.Error())
+		return
+	}
+	httputil.OK(c, gin.H{"deleted": n})
+}
+
 func (h *Handler) DashboardSummary(c *gin.Context) {
 	svc := &service.DashboardService{DB: h.DB}
 	summary, err := svc.Summary()

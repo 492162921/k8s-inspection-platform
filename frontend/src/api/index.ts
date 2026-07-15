@@ -43,6 +43,8 @@ export const fetchAlerts = (params?: object) =>
 export const patchAlertStatus = (id: number, status: string) =>
   http.patch(`/alerts/${id}/status`, { status })
 export const deleteAlert = (id: number) => http.delete(`/alerts/${id}`)
+export const batchDeleteAlerts = (ids: number[]) =>
+  http.post('/alerts/batch-delete', { ids })
 
 export const fetchReports = (params?: object) =>
   http.get('/reports', { params }) as Promise<PageResult>

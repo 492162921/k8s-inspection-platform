@@ -521,6 +521,14 @@ func (s *AlertService) Delete(id uint64) error {
 	return nil
 }
 
+func (s *AlertService) DeleteBatch(ids []uint64) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	res := s.DB.Where("id IN ?", ids).Delete(&model.Alert{})
+	return res.RowsAffected, res.Error
+}
+
 type DashboardService struct {
 	DB *gorm.DB
 }

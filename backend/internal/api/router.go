@@ -62,6 +62,7 @@ func NewRouter(cfg *config.Config, db *gorm.DB, sched handlers.TaskScheduler) *g
 			alerts := auth.Group("/alerts")
 			{
 				alerts.GET("", middleware.RequirePermission("alert:read"), h.ListAlerts)
+				alerts.POST("/batch-delete", middleware.RequirePermission("alert:write"), h.BatchDeleteAlerts)
 				alerts.PATCH("/:id/status", middleware.RequirePermission("alert:write"), h.PatchAlertStatus)
 				alerts.DELETE("/:id", middleware.RequirePermission("alert:write"), h.DeleteAlert)
 			}

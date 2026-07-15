@@ -3,8 +3,16 @@
     <div class="toolbar">
       <div>
         <h2 class="section-title">告警中心</h2>
-        <p class="section-desc">巡检命中异常规则后生成的告警记录。</p>
+        <p class="section-desc">巡检命中异常规则后生成的告警记录；支持多选批量清理。</p>
       </div>
+      <button
+        class="btn btn-primary"
+        type="button"
+        :disabled="!selectedIds.length"
+        @click="batchRemove"
+      >
+        批量清理{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}
+      </button>
     </div>
 
     <div class="filters surface">
@@ -25,7 +33,14 @@
     </div>
 
     <div class="surface table-wrap">
-      <el-table :data="items" v-loading="loading" empty-text="暂无告警">
+      <el-table
+        :data="items"
+        v-loading="loading"
+        empty-text="暂无告警"
+        row-key="id"
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column type="selection" width="48" />
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="level" label="级别" width="120">
           <template #default="{ row }">
@@ -49,8 +64,8 @@
           v-model:current-page="page"
           v-model:page-size="pageSize"
           :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, prev, pager, next, sizes"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next"
           @current-change="load"
           @size-change="onSizeChange"
         />
@@ -62,7 +77,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { deleteAlert, fetchAlerts, patchAlertStatus } from '../api'
+import { batchDeleteAlerts, deleteAlert, fetchAlerts, patchAlertStatus } from '../api'
 
 const items = ref<any[]>([])
 const loading = ref(false)
@@ -70,9 +85,11 @@ const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 const filters = ref({ status: '', level: '', rule_type: '' })
+const selectedIds = ref<number[]>([])
 
 async function load() {
   loading.value = true
+  selectedIds.value = []
   try {
     const data = await fetchAlerts({
       page: page.value,
@@ -98,6 +115,10 @@ function onSizeChange() {
   load()
 }
 
+function onSelectionChange(rows: any[]) {
+  selectedIds.value = (rows || []).map((r) => r.id)
+}
+
 async function setStatus(id: number, status: string) {
   try {
     await patchAlertStatus(id, status)
@@ -117,6 +138,22 @@ async function remove(id: number) {
   } catch (e: any) {
     if (e === 'cancel' || e === 'close') return
     ElMessage.error(e?.response?.data?.message || e?.message || '删除失败')
+  }
+}
+
+async function batchRemove() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确认清理选中的 ${selectedIds.value.length} 条告警？此操作不可恢复。`,
+      '批量清理',
+    )
+    const res: any = await batchDeleteAlerts(selectedIds.value)
+    ElMessage.success(`已清理 ${res?.deleted ?? selectedIds.value.length} 条`)
+    load()
+  } catch (e: any) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e?.response?.data?.message || e?.message || '批量清理失败')
   }
 }
 
@@ -145,6 +182,10 @@ onMounted(load)
   padding: 0 10px;
   font-size: 12px;
   margin-right: 4px;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .level {
   font-family: var(--font-display);

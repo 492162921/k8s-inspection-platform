@@ -107,6 +107,10 @@ type PatchAlertStatusRequest struct {
 	Status string `json:"status" binding:"required"`
 }
 
+type BatchDeleteAlertsRequest struct {
+	IDs []uint64 `json:"ids" binding:"required,min=1"`
+}
+
 type ReportListQuery struct {
 	PageQuery
 	Title        string `form:"title"`
