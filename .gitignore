@@ -49,3 +49,5 @@ temp/
 # 测试覆盖率产物
 backend/coverage/
 coverage/
+
+backend/coverage
