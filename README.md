@@ -13,7 +13,7 @@
 | 后端 | Go + Gin + GORM + PostgreSQL |
 | 前端 | Vue 3 + Element Plus + Pinia + Vite |
 | 部署 | Docker Compose |
-| K8s | client-go（stub 可本地演示，后续接入真实集群） |
+| K8s | client-go（支持真实 kubeconfig；本地可用 `K8S_FORCE_STUB=1`） |
 
 ## 快速开始
 

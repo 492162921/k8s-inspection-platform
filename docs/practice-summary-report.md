@@ -77,11 +77,12 @@
 
 ## 第六部分：下一阶段规划
 
-1. 接入真实 Kubernetes（client-go）
-2. Cron 定时巡检 + Webhook 告警
-3. 大模型 AI 报告（非模板降级）
-4. 团队规范推广与培训
-5. AI Code Review / 需求平台化探索
+1. 接入真实 Kubernetes（client-go）— 已支持；需保证 API 网络可达  
+2. Cron 定时巡检 — **已实现**（进程内 robfig/cron，重叠跳过）  
+3. Webhook 告警（HTTP 通知仍待补齐）  
+4. 大模型 AI 报告（非模板降级）  
+5. 团队规范推广与培训  
+6. AI Code Review / 需求平台化探索
 
 ---
 

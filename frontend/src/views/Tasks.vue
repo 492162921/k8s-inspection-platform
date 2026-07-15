@@ -3,7 +3,9 @@
     <div class="toolbar">
       <div>
         <h2 class="section-title">巡检任务</h2>
-        <p class="section-desc">创建任务后可立即执行，闭环生成告警与报告。</p>
+        <p class="section-desc">
+          状态为 active 且 Cron 合法时由服务端自动调度；也可立即执行。重叠执行会跳过本轮。
+        </p>
       </div>
       <button class="btn btn-primary" type="button" @click="openCreate">创建任务</button>
     </div>

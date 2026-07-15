@@ -55,7 +55,7 @@ func parseResp(t *testing.T, w *httptest.ResponseRecorder) apiResp {
 func TestHealth(t *testing.T) {
 	db := testutil.NewTestDB(t)
 	cfg := testutil.TestConfig()
-	r := api.NewRouter(cfg, db)
+	r := api.NewRouter(cfg, db, nil)
 	w := doJSON(t, r, http.MethodGet, "/api/v1/health", "", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d", w.Code)
@@ -68,7 +68,7 @@ func TestHealth(t *testing.T) {
 
 func TestLoginInvalid(t *testing.T) {
 	db := testutil.NewTestDB(t)
-	r := api.NewRouter(testutil.TestConfig(), db)
+	r := api.NewRouter(testutil.TestConfig(), db, nil)
 	w := doJSON(t, r, http.MethodPost, "/api/v1/auth/login", "", map[string]string{
 		"username": "admin", "password": "wrong",
 	})
@@ -79,7 +79,7 @@ func TestLoginInvalid(t *testing.T) {
 
 func TestLoginAndMe(t *testing.T) {
 	db := testutil.NewTestDB(t)
-	r := api.NewRouter(testutil.TestConfig(), db)
+	r := api.NewRouter(testutil.TestConfig(), db, nil)
 	w := doJSON(t, r, http.MethodPost, "/api/v1/auth/login", "", map[string]string{
 		"username": "admin", "password": "admin123",
 	})
@@ -103,7 +103,7 @@ func TestLoginAndMe(t *testing.T) {
 
 func TestRBACForbiddenWithoutToken(t *testing.T) {
 	db := testutil.NewTestDB(t)
-	r := api.NewRouter(testutil.TestConfig(), db)
+	r := api.NewRouter(testutil.TestConfig(), db, nil)
 	w := doJSON(t, r, http.MethodGet, "/api/v1/clusters", "", nil)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status=%d", w.Code)
@@ -114,7 +114,7 @@ func TestRBACForbiddenWithoutToken(t *testing.T) {
 func TestE2E_InspectionPipeline(t *testing.T) {
 	db := testutil.NewTestDB(t)
 	cfg := testutil.TestConfig()
-	r := api.NewRouter(cfg, db)
+	r := api.NewRouter(cfg, db, nil)
 
 	w := doJSON(t, r, http.MethodPost, "/api/v1/auth/login", "", map[string]string{
 		"username": "admin", "password": "admin123",

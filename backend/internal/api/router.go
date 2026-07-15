@@ -8,14 +8,14 @@ import (
 	"gorm.io/gorm"
 )
 
-func NewRouter(cfg *config.Config, db *gorm.DB) *gin.Engine {
+func NewRouter(cfg *config.Config, db *gorm.DB, sched handlers.TaskScheduler) *gin.Engine {
 	if cfg.AppEnv == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.Default()
 	r.Use(middleware.CORS())
 
-	h := handlers.New(cfg, db)
+	h := handlers.New(cfg, db, sched)
 
 	r.GET("/api/v1/health", h.Health)
 

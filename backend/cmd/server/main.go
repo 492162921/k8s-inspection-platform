@@ -9,6 +9,7 @@ import (
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/config"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/database"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/model"
+	"github.com/yaoshi/k8s-inspection-platform/backend/internal/scheduler"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/service"
 )
 
@@ -39,7 +40,13 @@ func main() {
 		log.Fatalf("kube dir: %v", err)
 	}
 
-	r := api.NewRouter(cfg, db)
+	sched := scheduler.New(db, cfg.AlertWebhook)
+	if err := sched.Start(); err != nil {
+		log.Fatalf("scheduler: %v", err)
+	}
+	defer sched.Stop()
+
+	r := api.NewRouter(cfg, db, sched)
 	addr := ":" + cfg.AppPort
 	log.Printf("server listening on %s", addr)
 	if err := r.Run(addr); err != nil {

@@ -14,16 +14,35 @@ import (
 	"gorm.io/gorm"
 )
 
-type Handler struct {
-	Cfg  *config.Config
-	DB   *gorm.DB
-	Auth *service.AuthService
+// TaskScheduler 任务 Cron 热更新（可由 scheduler.Scheduler 实现；测试可省略）
+type TaskScheduler interface {
+	SyncTask(t *model.Task)
+	RemoveTask(taskID uint64)
 }
 
-func New(cfg *config.Config, db *gorm.DB) *Handler {
+type Handler struct {
+	Cfg   *config.Config
+	DB    *gorm.DB
+	Auth  *service.AuthService
+	Sched TaskScheduler
+}
+
+func New(cfg *config.Config, db *gorm.DB, sched TaskScheduler) *Handler {
 	return &Handler{
-		Cfg: cfg, DB: db,
+		Cfg: cfg, DB: db, Sched: sched,
 		Auth: &service.AuthService{DB: db, JWTSecret: cfg.JWTSecret, JWTExpireH: cfg.JWTExpireH},
+	}
+}
+
+func (h *Handler) syncTaskSched(t *model.Task) {
+	if h.Sched != nil && t != nil {
+		h.Sched.SyncTask(t)
+	}
+}
+
+func (h *Handler) removeTaskSched(id uint64) {
+	if h.Sched != nil {
+		h.Sched.RemoveTask(id)
 	}
 }
 
@@ -266,6 +285,7 @@ func (h *Handler) CreateTask(c *gin.Context) {
 		httputil.InternalError(c, err.Error())
 		return
 	}
+	h.syncTaskSched(task)
 	httputil.OK(c, task)
 }
 
@@ -301,6 +321,7 @@ func (h *Handler) UpdateTask(c *gin.Context) {
 		httputil.InternalError(c, err.Error())
 		return
 	}
+	h.syncTaskSched(task)
 	httputil.OK(c, task)
 }
 
@@ -315,6 +336,7 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 		httputil.InternalError(c, err.Error())
 		return
 	}
+	h.removeTaskSched(id)
 	httputil.OK(c, nil)
 }
 
