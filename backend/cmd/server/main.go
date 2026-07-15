@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/joho/godotenv"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/api"
@@ -14,10 +16,14 @@ import (
 )
 
 func main() {
-	_ = godotenv.Load("../.env")
-	_ = godotenv.Load(".env")
+	loadDotEnv()
 
 	cfg := config.Load()
+	if strings.TrimSpace(cfg.AlertWebhook) == "" {
+		log.Printf("config: ALERT_WEBHOOK_URL is empty (webhook push disabled)")
+	} else {
+		log.Printf("config: ALERT_WEBHOOK_URL is set (webhook push enabled)")
+	}
 
 	db, err := database.Open(cfg)
 	if err != nil {
@@ -52,4 +58,47 @@ func main() {
 	if err := r.Run(addr); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// loadDotEnv 从多个常见位置加载环境变量（兼容从仓库根目录或 backend 目录启动）。
+func loadDotEnv() {
+	candidates := []string{
+		".env",
+		filepath.Join("..", ".env"),
+		filepath.Join("backend", ".env"),
+	}
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(dir, ".env"),
+			filepath.Join(dir, "..", ".env"),
+			filepath.Join(dir, "..", "..", ".env"),
+		)
+	}
+	if wd, err := os.Getwd(); err == nil {
+		candidates = append(candidates,
+			filepath.Join(wd, ".env"),
+			filepath.Join(wd, "..", ".env"),
+			filepath.Join(wd, "backend", ".env"),
+		)
+	}
+	seen := map[string]bool{}
+	for _, p := range candidates {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			continue
+		}
+		if seen[abs] {
+			continue
+		}
+		seen[abs] = true
+		if st, err := os.Stat(abs); err != nil || st.IsDir() {
+			continue
+		}
+		if err := godotenv.Load(abs); err == nil {
+			log.Printf("config: loaded env file %s", abs)
+			return
+		}
+	}
+	log.Printf("config: no .env file found in search paths")
 }
