@@ -77,23 +77,44 @@ func Seed(db *gorm.DB) error {
 		}
 	}
 
-	var ruleCount int64
-	db.Model(&model.Rule{}).Count(&ruleCount)
-	if ruleCount == 0 {
-		rules := []model.Rule{
-			{Name: "节点 CPU 水位", RuleType: "node_cpu", Threshold: 80, Scope: "cluster", Enabled: true},
-			{Name: "节点内存水位", RuleType: "node_memory", Threshold: 85, Scope: "cluster", Enabled: true},
-			{Name: "Pod 重启次数", RuleType: "pod_restart", Threshold: 3, Scope: "cluster", Enabled: true},
-			{Name: "Pod 非 Running", RuleType: "pod_not_running", Threshold: 0, Scope: "cluster", Enabled: true},
-			{Name: "节点 NotReady", RuleType: "node_not_ready", Threshold: 0, Scope: "cluster", Enabled: true},
+	// 按 rule_type 幂等补齐内置规则（已有库从 5 条扩到 20 条也能补上）
+	for _, r := range builtinRules() {
+		var n int64
+		db.Model(&model.Rule{}).Where("rule_type = ?", r.RuleType).Count(&n)
+		if n > 0 {
+			continue
 		}
-		for _, r := range rules {
-			if err := db.Create(&r).Error; err != nil {
-				return err
-			}
+		rule := r
+		if err := db.Create(&rule).Error; err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func builtinRules() []model.Rule {
+	return []model.Rule{
+		{Name: "节点 CPU 水位", RuleType: "node_cpu", Threshold: 80, Scope: "cluster", Enabled: true},
+		{Name: "节点内存水位", RuleType: "node_memory", Threshold: 85, Scope: "cluster", Enabled: true},
+		{Name: "Pod 重启次数", RuleType: "pod_restart", Threshold: 3, Scope: "cluster", Enabled: true},
+		{Name: "Pod 非 Running", RuleType: "pod_not_running", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "节点 NotReady", RuleType: "node_not_ready", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "节点磁盘压力", RuleType: "node_disk_pressure", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "节点内存压力", RuleType: "node_memory_pressure", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "节点 PID 压力", RuleType: "node_pid_pressure", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "节点网络不可用", RuleType: "node_network_unavailable", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "节点不可调度", RuleType: "node_unschedulable", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod Pending", RuleType: "pod_pending", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod Failed", RuleType: "pod_failed", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod Unknown", RuleType: "pod_unknown", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod OOMKilled", RuleType: "pod_oomkilled", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "镜像拉取失败", RuleType: "pod_image_pull_backoff", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "CrashLoopBackOff", RuleType: "pod_crash_loop", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod 未就绪", RuleType: "pod_not_ready", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod 被驱逐", RuleType: "pod_evicted", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "容器未就绪", RuleType: "container_not_ready", Threshold: 0, Scope: "cluster", Enabled: true},
+		{Name: "Pod 高频重启", RuleType: "pod_restart_high", Threshold: 10, Scope: "cluster", Enabled: true},
+	}
 }
 
 func ParsePermissions(role model.Role) []string {

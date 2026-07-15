@@ -98,6 +98,7 @@ type Report struct {
 	InspectionID uint64    `json:"inspection_id"`
 	Title        string    `gorm:"size:256" json:"title"`
 	ContentMD    string    `gorm:"type:text" json:"content_md"`
+	Digest       string    `gorm:"size:512" json:"digest"` // 钉钉推送摘要，≤200 字，平台也可查看
 	Source       string    `gorm:"size:16;default:template" json:"source"`
 	CreatedAt    time.Time `json:"created_at"`
 }

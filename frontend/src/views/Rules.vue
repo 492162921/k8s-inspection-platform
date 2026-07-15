@@ -3,16 +3,16 @@
     <div class="toolbar">
       <div>
         <h2 class="section-title">巡检规则</h2>
-        <p class="section-desc">内置规则库：水位、重启次数、节点与 Pod 状态。</p>
+        <p class="section-desc">内置 20 条规则：节点水位/压力/调度，以及 Pod 状态、重启、OOM、镜像拉取等。</p>
       </div>
       <button class="btn btn-primary" type="button" @click="openCreate">新建规则</button>
     </div>
 
     <div class="filters surface">
       <el-input v-model="filters.name" clearable placeholder="名称" style="width: 160px" />
-      <el-select v-model="filters.rule_type" clearable placeholder="规则类型" style="width: 180px">
+      <el-select v-model="filters.rule_type" clearable placeholder="规则类型" style="width: 220px">
         <el-option label="全部" value="" />
-        <el-option v-for="t in ruleTypes" :key="t" :label="t" :value="t" />
+        <el-option v-for="t in ruleTypes" :key="t.value" :label="t.label" :value="t.value" />
       </el-select>
       <el-select v-model="filters.enabled" clearable placeholder="启用状态" style="width: 140px">
         <el-option label="全部" value="" />
@@ -63,7 +63,7 @@
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="类型">
           <el-select v-model="form.rule_type" style="width: 100%">
-            <el-option v-for="t in ruleTypes" :key="t" :label="t" :value="t" />
+            <el-option v-for="t in ruleTypes" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="阈值"><el-input-number v-model="form.threshold" :min="0" /></el-form-item>
@@ -95,11 +95,26 @@ import {
 } from '../api'
 
 const ruleTypes = [
-  'cpu_high',
-  'mem_high',
-  'pod_restart',
-  'pod_not_running',
-  'node_not_ready',
+  { value: 'node_cpu', label: '节点 CPU 水位 (node_cpu)' },
+  { value: 'node_memory', label: '节点内存水位 (node_memory)' },
+  { value: 'pod_restart', label: 'Pod 重启次数 (pod_restart)' },
+  { value: 'pod_not_running', label: 'Pod 非 Running (pod_not_running)' },
+  { value: 'node_not_ready', label: '节点 NotReady (node_not_ready)' },
+  { value: 'node_disk_pressure', label: '节点磁盘压力 (node_disk_pressure)' },
+  { value: 'node_memory_pressure', label: '节点内存压力 (node_memory_pressure)' },
+  { value: 'node_pid_pressure', label: '节点 PID 压力 (node_pid_pressure)' },
+  { value: 'node_network_unavailable', label: '节点网络不可用 (node_network_unavailable)' },
+  { value: 'node_unschedulable', label: '节点不可调度 (node_unschedulable)' },
+  { value: 'pod_pending', label: 'Pod Pending (pod_pending)' },
+  { value: 'pod_failed', label: 'Pod Failed (pod_failed)' },
+  { value: 'pod_unknown', label: 'Pod Unknown (pod_unknown)' },
+  { value: 'pod_oomkilled', label: 'Pod OOMKilled (pod_oomkilled)' },
+  { value: 'pod_image_pull_backoff', label: '镜像拉取失败 (pod_image_pull_backoff)' },
+  { value: 'pod_crash_loop', label: 'CrashLoopBackOff (pod_crash_loop)' },
+  { value: 'pod_not_ready', label: 'Pod 未就绪 (pod_not_ready)' },
+  { value: 'pod_evicted', label: 'Pod 被驱逐 (pod_evicted)' },
+  { value: 'container_not_ready', label: '容器未就绪 (container_not_ready)' },
+  { value: 'pod_restart_high', label: 'Pod 高频重启 (pod_restart_high)' },
 ]
 
 const rules = ref<any[]>([])
@@ -112,7 +127,7 @@ const total = ref(0)
 const filters = ref({ name: '', rule_type: '', enabled: '' })
 const form = ref({
   name: '',
-  rule_type: 'cpu_high',
+  rule_type: 'node_cpu',
   threshold: 80,
   scope: 'cluster',
   namespace: '',

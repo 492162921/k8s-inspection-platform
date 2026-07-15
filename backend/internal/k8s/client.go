@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -68,8 +69,13 @@ func (c *ClientInspector) ListNodes(ctx context.Context) ([]NodeInfo, error) {
 	out := make([]NodeInfo, 0, len(list.Items))
 	for _, n := range list.Items {
 		info := NodeInfo{
-			Name:  n.Name,
-			Ready: isNodeReady(n),
+			Name:               n.Name,
+			Ready:              isNodeReady(n),
+			DiskPressure:       hasNodeCondition(n, corev1.NodeDiskPressure),
+			MemoryPressure:     hasNodeCondition(n, corev1.NodeMemoryPressure),
+			PIDPressure:        hasNodeCondition(n, corev1.NodePIDPressure),
+			NetworkUnavailable: hasNodeCondition(n, corev1.NodeNetworkUnavailable),
+			Unschedulable:      n.Spec.Unschedulable,
 		}
 		if u, ok := usage[n.Name]; ok {
 			info.CPUPercent = u.cpu
@@ -91,16 +97,44 @@ func (c *ClientInspector) ListPods(ctx context.Context, namespace string) ([]Pod
 	}
 	out := make([]PodInfo, 0, len(list.Items))
 	for _, p := range list.Items {
-		var restarts int32
-		for _, cs := range p.Status.ContainerStatuses {
-			restarts += cs.RestartCount
-		}
-		out = append(out, PodInfo{
+		info := PodInfo{
 			Name:      p.Name,
 			Namespace: p.Namespace,
 			Phase:     string(p.Status.Phase),
-			Restarts:  restarts,
-		})
+			Ready:     isPodReady(p),
+			Evicted:   p.Status.Reason == "Evicted" || stringsContainsFold(p.Status.Message, "evicted"),
+		}
+		for _, cs := range p.Status.ContainerStatuses {
+			info.Restarts += cs.RestartCount
+			if !cs.Ready {
+				info.ContainerNotReady = true
+			}
+			if cs.LastTerminationState.Terminated != nil && cs.LastTerminationState.Terminated.Reason == "OOMKilled" {
+				info.OOMKilled = true
+			}
+			if cs.State.Waiting != nil {
+				switch cs.State.Waiting.Reason {
+				case "ImagePullBackOff", "ErrImagePull":
+					info.ImagePullBackOff = true
+				case "CrashLoopBackOff":
+					info.CrashLoopBackOff = true
+				}
+			}
+		}
+		for _, cs := range p.Status.InitContainerStatuses {
+			if !cs.Ready && cs.State.Terminated == nil {
+				info.ContainerNotReady = true
+			}
+			if cs.State.Waiting != nil {
+				switch cs.State.Waiting.Reason {
+				case "ImagePullBackOff", "ErrImagePull":
+					info.ImagePullBackOff = true
+				case "CrashLoopBackOff":
+					info.CrashLoopBackOff = true
+				}
+			}
+		}
+		out = append(out, info)
 	}
 	return out, nil
 }
@@ -153,4 +187,26 @@ func isNodeReady(n corev1.Node) bool {
 		}
 	}
 	return false
+}
+
+func hasNodeCondition(n corev1.Node, t corev1.NodeConditionType) bool {
+	for _, cond := range n.Status.Conditions {
+		if cond.Type == t {
+			return cond.Status == corev1.ConditionTrue
+		}
+	}
+	return false
+}
+
+func isPodReady(p corev1.Pod) bool {
+	for _, cond := range p.Status.Conditions {
+		if cond.Type == corev1.PodReady {
+			return cond.Status == corev1.ConditionTrue
+		}
+	}
+	return false
+}
+
+func stringsContainsFold(s, substr string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }

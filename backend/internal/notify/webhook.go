@@ -117,34 +117,37 @@ func emptyDash(s string) string {
 	return s
 }
 
-// PostReportWebhook 将报告推送到钉钉（或通用 webhook）。正文含关键词「日志」「信息」。
-func PostReportWebhook(webhookURL string, title, contentMD string, reportID, inspectionID uint64) error {
+// PostReportWebhook 推送钉钉摘要报告（建议 ≤200 字，已含关键词「日志」「信息」）。
+func PostReportWebhook(webhookURL string, title, digest string, reportID, inspectionID uint64) error {
 	webhookURL = strings.TrimSpace(webhookURL)
 	if webhookURL == "" {
 		return fmt.Errorf("ALERT_WEBHOOK_URL 未配置")
 	}
 
-	// 钉钉单条消息有长度限制，截断正文并保留结构
-	bodyText := contentMD
-	const maxLen = 3500
+	bodyText := strings.TrimSpace(digest)
+	if bodyText == "" {
+		bodyText = fmt.Sprintf("【日志】【信息】%s（报告#%d）", emptyDash(title), reportID)
+	}
+	const maxLen = 200
 	if len([]rune(bodyText)) > maxLen {
 		runes := []rune(bodyText)
-		bodyText = string(runes[:maxLen]) + "\n\n…（内容过长已截断，请在平台查看完整报告）\n"
+		bodyText = string(runes[:maxLen-1]) + "…"
 	}
-
-	var content strings.Builder
-	content.WriteString("【日志】【信息】Kubernetes 巡检报告推送\n")
-	content.WriteString(fmt.Sprintf("标题: %s\n", emptyDash(title)))
-	content.WriteString(fmt.Sprintf("报告ID: %d | 巡检ID: %d\n\n", reportID, inspectionID))
-	content.WriteString(bodyText)
+	// 确保关键词存在（摘要本身已含；兜底再补）
+	if !strings.Contains(bodyText, "日志") || !strings.Contains(bodyText, "信息") {
+		bodyText = "【日志】【信息】" + bodyText
+		if len([]rune(bodyText)) > maxLen {
+			runes := []rune(bodyText)
+			bodyText = string(runes[:maxLen-1]) + "…"
+		}
+	}
 
 	var body any
 	if strings.Contains(webhookURL, "oapi.dingtalk.com") {
 		body = map[string]any{
-			"msgtype": "markdown",
-			"markdown": map[string]string{
-				"title": "【日志】【信息】巡检报告",
-				"text":  content.String(),
+			"msgtype": "text",
+			"text": map[string]string{
+				"content": bodyText,
 			},
 		}
 	} else {
@@ -153,8 +156,8 @@ func PostReportWebhook(webhookURL string, title, contentMD string, reportID, ins
 			"report_id":     reportID,
 			"inspection_id": inspectionID,
 			"title":         title,
-			"content_md":    contentMD,
-			"message":       content.String(),
+			"digest":        bodyText,
+			"message":       bodyText,
 		}
 	}
 

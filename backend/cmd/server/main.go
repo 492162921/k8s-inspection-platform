@@ -61,6 +61,7 @@ func main() {
 }
 
 // loadDotEnv 从多个常见位置加载环境变量（兼容从仓库根目录或 backend 目录启动）。
+// 会去掉 UTF-8 BOM（Windows 编辑器常见），否则 godotenv 会解析失败。
 func loadDotEnv() {
 	candidates := []string{
 		".env",
@@ -83,6 +84,7 @@ func loadDotEnv() {
 		)
 	}
 	seen := map[string]bool{}
+	var lastErr error
 	for _, p := range candidates {
 		abs, err := filepath.Abs(p)
 		if err != nil {
@@ -95,10 +97,40 @@ func loadDotEnv() {
 		if st, err := os.Stat(abs); err != nil || st.IsDir() {
 			continue
 		}
-		if err := godotenv.Load(abs); err == nil {
-			log.Printf("config: loaded env file %s", abs)
-			return
+		if err := loadEnvFile(abs); err != nil {
+			lastErr = err
+			log.Printf("config: skip env file %s: %v", abs, err)
+			continue
 		}
+		log.Printf("config: loaded env file %s", abs)
+		return
+	}
+	if lastErr != nil {
+		log.Printf("config: no usable .env (last error: %v)", lastErr)
+		return
 	}
 	log.Printf("config: no .env file found in search paths")
+}
+
+func loadEnvFile(path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if len(raw) >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF {
+		raw = raw[3:]
+	}
+	envMap, err := godotenv.Unmarshal(string(raw))
+	if err != nil {
+		return err
+	}
+	for k, v := range envMap {
+		if _, exists := os.LookupEnv(k); exists {
+			continue // 已有系统环境变量优先
+		}
+		if err := os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }

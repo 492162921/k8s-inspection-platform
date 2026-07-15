@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS reports (
     inspection_id BIGINT NOT NULL REFERENCES inspections(id) ON DELETE CASCADE,
     title VARCHAR(256) NOT NULL DEFAULT '',
     content_md TEXT NOT NULL,
+    digest VARCHAR(512) NOT NULL DEFAULT '',
     source VARCHAR(16) NOT NULL DEFAULT 'template',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -8,18 +8,29 @@ import (
 
 // NodeInfo 节点巡检信息（与 client-go 解耦的 DTO）
 type NodeInfo struct {
-	Name       string
-	Ready      bool
-	CPUPercent float64
-	MemPercent float64
+	Name               string
+	Ready              bool
+	CPUPercent         float64
+	MemPercent         float64
+	DiskPressure       bool
+	MemoryPressure     bool
+	PIDPressure        bool
+	NetworkUnavailable bool
+	Unschedulable      bool
 }
 
 // PodInfo Pod 巡检信息
 type PodInfo struct {
-	Name      string
-	Namespace string
-	Phase     string
-	Restarts  int32
+	Name              string
+	Namespace         string
+	Phase             string
+	Restarts          int32
+	Ready             bool
+	OOMKilled         bool
+	ImagePullBackOff  bool
+	CrashLoopBackOff  bool
+	Evicted           bool
+	ContainerNotReady bool
 }
 
 // Inspector K8s 只读巡检接口
@@ -59,7 +70,8 @@ func (s *StubInspector) ListNodes(ctx context.Context) ([]NodeInfo, error) {
 	}
 	return []NodeInfo{
 		{Name: "node-1", Ready: true, CPUPercent: 45, MemPercent: 62},
-		{Name: "node-2", Ready: true, CPUPercent: 88, MemPercent: 55},
+		{Name: "node-2", Ready: true, CPUPercent: 88, MemPercent: 55, DiskPressure: true},
+		{Name: "node-3", Ready: false, CPUPercent: 10, MemPercent: 20, Unschedulable: true, NetworkUnavailable: true},
 	}, nil
 }
 
@@ -68,8 +80,13 @@ func (s *StubInspector) ListPods(ctx context.Context, namespace string) ([]PodIn
 		return nil, fmt.Errorf("cluster unreachable")
 	}
 	return []PodInfo{
-		{Name: "nginx-abc", Namespace: "default", Phase: "Running", Restarts: 0},
-		{Name: "api-xyz", Namespace: "default", Phase: "Running", Restarts: 3},
+		{Name: "nginx-abc", Namespace: "default", Phase: "Running", Restarts: 0, Ready: true},
+		{Name: "api-xyz", Namespace: "default", Phase: "Running", Restarts: 5, Ready: true},
+		{Name: "job-fail", Namespace: "default", Phase: "Failed", Restarts: 1, Ready: false},
+		{Name: "pull-err", Namespace: "kube-system", Phase: "Pending", Restarts: 0, Ready: false, ImagePullBackOff: true, ContainerNotReady: true},
+		{Name: "crash-me", Namespace: "default", Phase: "Running", Restarts: 12, Ready: false, CrashLoopBackOff: true, ContainerNotReady: true},
+		{Name: "oom-pod", Namespace: "default", Phase: "Running", Restarts: 2, Ready: false, OOMKilled: true, ContainerNotReady: true},
+		{Name: "evicted-1", Namespace: "default", Phase: "Failed", Restarts: 0, Ready: false, Evicted: true},
 	}, nil
 }
 

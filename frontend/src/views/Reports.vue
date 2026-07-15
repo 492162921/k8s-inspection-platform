@@ -3,7 +3,7 @@
     <div class="toolbar">
       <div>
         <h2 class="section-title">巡检报告</h2>
-        <p class="section-desc">巡检结束后可生成正式报告；定时任务完成后将自动生成。支持推送至钉钉。</p>
+        <p class="section-desc">巡检结束后生成完整报告，并另存 ≤200 字钉钉摘要；推送仅发摘要，完整内容在平台查看。</p>
       </div>
       <button class="btn btn-primary" type="button" @click="genDialog = true">生成报告</button>
     </div>
@@ -20,7 +20,11 @@
           <h3>{{ row.title || `报告 #${row.id}` }}</h3>
           <span class="source">{{ row.source }}</span>
         </div>
-        <p class="meta">巡检 ID：{{ row.inspection_id }} · 报告 #{{ row.id }}</p>
+        <p class="meta">
+          巡检 ID：{{ row.inspection_id }} · 报告 #{{ row.id }}
+          <span v-if="row.digest" class="digest-tag">含钉钉摘要</span>
+        </p>
+        <p v-if="row.digest" class="digest-preview">{{ row.digest }}</p>
         <div class="actions">
           <button class="btn btn-ghost run" type="button" @click="openDetail(row.id)">详情</button>
           <button class="btn btn-ghost run" type="button" @click="push(row.id)">报告推送</button>
@@ -60,6 +64,12 @@
         <div v-if="detail" class="drawer-actions">
           <button class="btn btn-primary run" type="button" @click="push(detail.id)">报告推送</button>
         </div>
+        <section v-if="detail?.digest" class="digest-block">
+          <h4>钉钉推送摘要（≤200 字）</h4>
+          <p class="digest-text">{{ detail.digest }}</p>
+          <p class="digest-hint">推送钉钉时仅发送此摘要；下方为平台完整报告。</p>
+        </section>
+        <h4 v-if="detail" class="full-title">完整报告</h4>
         <pre class="md">{{ detail?.content_md || '' }}</pre>
       </div>
     </el-drawer>
@@ -148,7 +158,7 @@ async function remove(id: number) {
 
 async function push(id: number) {
   try {
-    await ElMessageBox.confirm('将把报告推送到已配置的钉钉 Webhook，是否继续？', '报告推送')
+    await ElMessageBox.confirm('将把「钉钉推送摘要」（≤200 字）发到 Webhook，完整报告仍仅在平台查看。是否继续？', '报告推送')
     await pushReport(id)
     ElMessage.success('报告已推送')
   } catch (e: any) {
@@ -196,6 +206,46 @@ onMounted(load)
   margin: 0 0 12px;
   color: var(--color-text-secondary);
   font-size: 13px;
+}
+.digest-tag {
+  margin-left: 8px;
+  color: var(--color-accent);
+  font-size: 12px;
+}
+.digest-preview {
+  margin: -4px 0 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.digest-block {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+.digest-block h4,
+.full-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-family: var(--font-display);
+}
+.digest-text {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.digest-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.full-title {
+  margin-top: 8px;
 }
 .actions {
   display: flex;

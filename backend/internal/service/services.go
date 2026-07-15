@@ -224,13 +224,27 @@ func (s *RuleService) Create(req model.CreateRuleRequest) (*model.Rule, error) {
 		Name: req.Name, RuleType: req.RuleType, Threshold: req.Threshold,
 		Scope: req.Scope, Namespace: req.Namespace, Enabled: true,
 	}
-	if r.Threshold == 0 && req.RuleType != "pod_not_running" && req.RuleType != "node_not_ready" {
+	if r.Threshold == 0 && !zeroThresholdRuleType(req.RuleType) {
 		r.Threshold = 80
 	}
 	if r.Scope == "" {
 		r.Scope = "cluster"
 	}
 	return r, s.DB.Create(r).Error
+}
+
+func zeroThresholdRuleType(ruleType string) bool {
+	switch ruleType {
+	case "pod_not_running", "node_not_ready",
+		"node_disk_pressure", "node_memory_pressure", "node_pid_pressure",
+		"node_network_unavailable", "node_unschedulable",
+		"pod_pending", "pod_failed", "pod_unknown", "pod_oomkilled",
+		"pod_image_pull_backoff", "pod_crash_loop", "pod_not_ready",
+		"pod_evicted", "container_not_ready":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *RuleService) Update(id uint64, req model.CreateRuleRequest) (*model.Rule, error) {
@@ -395,12 +409,13 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 		if !rule.Enabled {
 			continue
 		}
-		switch rule.RuleType {
+		ruleType := normalizeRuleType(rule.RuleType)
+		switch ruleType {
 		case "node_cpu":
 			for _, n := range nodes {
 				isAnomaly := n.CPUPercent > rule.Threshold
 				d := model.InspectionDetail{
-					InspectionID: inspection.ID, RuleType: rule.RuleType,
+					InspectionID: inspection.ID, RuleType: ruleType,
 					ResourceType: "node", ResourceName: n.Name,
 					Message: fmt.Sprintf("CPU %.1f%%", n.CPUPercent), IsAnomaly: isAnomaly, MetricValue: n.CPUPercent,
 				}
@@ -413,7 +428,7 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 			for _, n := range nodes {
 				isAnomaly := n.MemPercent > rule.Threshold
 				details = append(details, model.InspectionDetail{
-					InspectionID: inspection.ID, RuleType: rule.RuleType,
+					InspectionID: inspection.ID, RuleType: ruleType,
 					ResourceType: "node", ResourceName: n.Name,
 					Message: fmt.Sprintf("Memory %.1f%%", n.MemPercent), IsAnomaly: isAnomaly, MetricValue: n.MemPercent,
 				})
@@ -425,7 +440,7 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 			for _, p := range pods {
 				isAnomaly := float64(p.Restarts) > rule.Threshold
 				details = append(details, model.InspectionDetail{
-					InspectionID: inspection.ID, RuleType: rule.RuleType,
+					InspectionID: inspection.ID, RuleType: ruleType,
 					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
 					Message: fmt.Sprintf("Restarts %d", p.Restarts), IsAnomaly: isAnomaly, MetricValue: float64(p.Restarts),
 				})
@@ -433,11 +448,23 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 					anomalyCount++
 				}
 			}
+		case "pod_restart_high":
+			for _, p := range pods {
+				isAnomaly := float64(p.Restarts) > rule.Threshold
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("High restarts %d", p.Restarts), IsAnomaly: isAnomaly, MetricValue: float64(p.Restarts),
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
 		case "pod_not_running":
 			for _, p := range pods {
-				isAnomaly := p.Phase != "Running"
+				isAnomaly := p.Phase != "Running" && p.Phase != "Succeeded"
 				details = append(details, model.InspectionDetail{
-					InspectionID: inspection.ID, RuleType: rule.RuleType,
+					InspectionID: inspection.ID, RuleType: ruleType,
 					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
 					Message: "Phase " + p.Phase, IsAnomaly: isAnomaly,
 				})
@@ -449,9 +476,177 @@ func (s *InspectionService) Run(taskID uint64, alertWebhook string) (*model.Insp
 			for _, n := range nodes {
 				isAnomaly := !n.Ready
 				details = append(details, model.InspectionDetail{
-					InspectionID: inspection.ID, RuleType: rule.RuleType,
+					InspectionID: inspection.ID, RuleType: ruleType,
 					ResourceType: "node", ResourceName: n.Name,
 					Message: fmt.Sprintf("Ready=%v", n.Ready), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "node_disk_pressure":
+			for _, n := range nodes {
+				isAnomaly := n.DiskPressure
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "node", ResourceName: n.Name,
+					Message: fmt.Sprintf("DiskPressure=%v", n.DiskPressure), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "node_memory_pressure":
+			for _, n := range nodes {
+				isAnomaly := n.MemoryPressure
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "node", ResourceName: n.Name,
+					Message: fmt.Sprintf("MemoryPressure=%v", n.MemoryPressure), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "node_pid_pressure":
+			for _, n := range nodes {
+				isAnomaly := n.PIDPressure
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "node", ResourceName: n.Name,
+					Message: fmt.Sprintf("PIDPressure=%v", n.PIDPressure), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "node_network_unavailable":
+			for _, n := range nodes {
+				isAnomaly := n.NetworkUnavailable
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "node", ResourceName: n.Name,
+					Message: fmt.Sprintf("NetworkUnavailable=%v", n.NetworkUnavailable), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "node_unschedulable":
+			for _, n := range nodes {
+				isAnomaly := n.Unschedulable
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "node", ResourceName: n.Name,
+					Message: fmt.Sprintf("Unschedulable=%v", n.Unschedulable), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_pending":
+			for _, p := range pods {
+				isAnomaly := p.Phase == "Pending"
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: "Phase Pending", IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_failed":
+			for _, p := range pods {
+				isAnomaly := p.Phase == "Failed"
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: "Phase Failed", IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_unknown":
+			for _, p := range pods {
+				isAnomaly := p.Phase == "Unknown"
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: "Phase Unknown", IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_oomkilled":
+			for _, p := range pods {
+				isAnomaly := p.OOMKilled
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("OOMKilled=%v", p.OOMKilled), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_image_pull_backoff":
+			for _, p := range pods {
+				isAnomaly := p.ImagePullBackOff
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("ImagePullBackOff=%v", p.ImagePullBackOff), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_crash_loop":
+			for _, p := range pods {
+				isAnomaly := p.CrashLoopBackOff
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("CrashLoopBackOff=%v", p.CrashLoopBackOff), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_not_ready":
+			for _, p := range pods {
+				isAnomaly := p.Phase == "Running" && !p.Ready
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("Ready=%v", p.Ready), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "pod_evicted":
+			for _, p := range pods {
+				isAnomaly := p.Evicted
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("Evicted=%v", p.Evicted), IsAnomaly: isAnomaly,
+				})
+				if isAnomaly {
+					anomalyCount++
+				}
+			}
+		case "container_not_ready":
+			for _, p := range pods {
+				isAnomaly := p.ContainerNotReady && p.Phase == "Running"
+				details = append(details, model.InspectionDetail{
+					InspectionID: inspection.ID, RuleType: ruleType,
+					ResourceType: "pod", ResourceName: p.Namespace + "/" + p.Name,
+					Message: fmt.Sprintf("ContainerNotReady=%v", p.ContainerNotReady), IsAnomaly: isAnomaly,
 				})
 				if isAnomaly {
 					anomalyCount++
@@ -717,16 +912,81 @@ func (s *ReportService) Generate(inspectionID uint64) (*model.Report, error) {
 	sb.WriteString("## 五、附录\n\n")
 	sb.WriteString("- 本报告由 **KubePulse / 曜石巡检平台** 自动或人工生成。\n")
 	sb.WriteString("- 报告基于巡检当时只读采样结果，不构成对生产变更的执行指令。\n")
-	sb.WriteString("- 如需推送至协作群，请使用报告页「报告推送」功能（钉钉消息含规定关键词）。\n")
+	sb.WriteString("- 钉钉推送使用下方「推送摘要」（≤200 字）；完整正文请在平台查看。\n")
+
+	digest := buildReportDigest(clusterName, inspection.ID, health, anomalies, 200)
 
 	title := fmt.Sprintf("%s 巡检报告 · #%d · %s", clusterName, inspection.ID, time.Now().Format("2006-01-02"))
 	report := &model.Report{
 		InspectionID: inspectionID,
 		Title:        title,
 		ContentMD:    sb.String(),
+		Digest:       digest,
 		Source:       "template",
 	}
 	return report, s.DB.Create(report).Error
+}
+
+const reportDigestMaxRunes = 200
+
+// buildReportDigest 生成钉钉推送专用摘要（含关键词），按 rune 截断至 maxRunes。
+func buildReportDigest(clusterName string, inspectionID uint64, health string, anomalies []model.InspectionDetail, maxRunes int) string {
+	if maxRunes <= 0 {
+		maxRunes = reportDigestMaxRunes
+	}
+	var b strings.Builder
+	b.WriteString("【日志】【信息】")
+	b.WriteString(fmt.Sprintf("%s巡检#%d：%s，异常%d项。", emptyDashDigest(clusterName), inspectionID, health, len(anomalies)))
+	if len(anomalies) > 0 {
+		b.WriteString("样例:")
+		for i, d := range anomalies {
+			if i >= 3 {
+				break
+			}
+			if i > 0 {
+				b.WriteString("；")
+			}
+			b.WriteString(d.ResourceName)
+			b.WriteString(" ")
+			b.WriteString(d.Message)
+		}
+		if len(anomalies) > 3 {
+			b.WriteString(fmt.Sprintf("等共%d项", len(anomalies)))
+		}
+		b.WriteString("。详平台。")
+	} else {
+		b.WriteString("集群运行正常。")
+	}
+	return truncateRunes(b.String(), maxRunes)
+}
+
+func emptyDashDigest(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	return s
+}
+
+func truncateRunes(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	if max <= 1 {
+		return string(runes[:max])
+	}
+	return string(runes[:max-1]) + "…"
+}
+
+func normalizeRuleType(ruleType string) string {
+	switch ruleType {
+	case "cpu_high":
+		return "node_cpu"
+	case "mem_high":
+		return "node_memory"
+	default:
+		return ruleType
+	}
 }
 
 func (s *ReportService) Get(id uint64) (*model.Report, error) {
@@ -742,7 +1002,14 @@ func (s *ReportService) Push(id uint64, webhookURL string) error {
 	if err != nil {
 		return err
 	}
-	return notify.PostReportWebhook(webhookURL, r.Title, r.ContentMD, r.ID, r.InspectionID)
+	digest := strings.TrimSpace(r.Digest)
+	if digest == "" {
+		digest = truncateRunes(
+			fmt.Sprintf("【日志】【信息】%s（报告#%d 巡检#%d）。请在平台查看完整报告。", r.Title, r.ID, r.InspectionID),
+			reportDigestMaxRunes,
+		)
+	}
+	return notify.PostReportWebhook(webhookURL, r.Title, digest, r.ID, r.InspectionID)
 }
 
 func (s *ReportService) List(page, pageSize int, title string, inspectionID uint64) ([]model.Report, int64, error) {
