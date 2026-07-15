@@ -4,6 +4,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/robfig/cron/v3"
 	"github.com/yaoshi/k8s-inspection-platform/backend/internal/model"
@@ -53,13 +54,16 @@ func (s *Scheduler) Start() error {
 		s.SyncTask(&tasks[i])
 	}
 	s.cron.Start()
-	log.Printf("scheduler started: %d active task(s) registered", s.EntryCount())
+	log.Printf("scheduler: started, registered=%d active task(s)", s.EntryCount())
+	s.logRegisteredSnapshot()
 	return nil
 }
 
 func (s *Scheduler) Stop() {
+	log.Printf("scheduler: stopping...")
 	ctx := s.cron.Stop()
 	<-ctx.Done()
+	log.Printf("scheduler: stopped")
 }
 
 // SyncTask 按任务当前状态增删改调度条目。
@@ -73,24 +77,29 @@ func (s *Scheduler) SyncTask(t *model.Task) {
 	if entryID, ok := s.entries[t.ID]; ok {
 		s.cron.Remove(entryID)
 		delete(s.entries, t.ID)
+		log.Printf("scheduler: unregistered task id=%d name=%q", t.ID, t.Name)
 	}
 
 	if t.Status != "active" {
+		log.Printf("scheduler: not schedule task id=%d name=%q reason=status:%s", t.ID, t.Name, t.Status)
 		return
 	}
 	expr := strings.TrimSpace(t.CronExpr)
 	if expr == "" {
+		log.Printf("scheduler: not schedule task id=%d name=%q reason=empty cron", t.ID, t.Name)
 		return
 	}
 	taskID := t.ID
+	taskName := t.Name
 	id, err := s.cron.AddFunc(expr, func() {
-		s.fire(taskID)
+		s.fire(taskID, taskName, expr)
 	})
 	if err != nil {
-		log.Printf("scheduler: skip task %d invalid cron %q: %v", taskID, expr, err)
+		log.Printf("scheduler: not schedule task id=%d name=%q cron=%q err=%v", taskID, taskName, expr, err)
 		return
 	}
 	s.entries[taskID] = id
+	log.Printf("scheduler: registered task id=%d name=%q cron=%q", taskID, taskName, expr)
 }
 
 func (s *Scheduler) RemoveTask(taskID uint64) {
@@ -99,18 +108,22 @@ func (s *Scheduler) RemoveTask(taskID uint64) {
 	if entryID, ok := s.entries[taskID]; ok {
 		s.cron.Remove(entryID)
 		delete(s.entries, taskID)
+		log.Printf("scheduler: removed task id=%d", taskID)
 	}
 }
 
-func (s *Scheduler) fire(taskID uint64) {
+func (s *Scheduler) fire(taskID uint64, taskName, expr string) {
 	s.mu.Lock()
 	if s.running[taskID] {
 		s.mu.Unlock()
-		log.Printf("scheduler: skip task %d (previous run still in progress)", taskID)
+		log.Printf("scheduler: SKIP task id=%d name=%q cron=%q reason=previous_run_in_progress", taskID, taskName, expr)
 		return
 	}
 	s.running[taskID] = true
 	s.mu.Unlock()
+
+	start := time.Now()
+	log.Printf("scheduler: FIRE start task id=%d name=%q cron=%q at=%s", taskID, taskName, expr, start.Format(time.RFC3339))
 
 	defer func() {
 		s.mu.Lock()
@@ -118,8 +131,34 @@ func (s *Scheduler) fire(taskID uint64) {
 		s.mu.Unlock()
 	}()
 
-	if _, err := s.runner.Run(taskID, s.webhook); err != nil {
-		log.Printf("scheduler: task %d run failed: %v", taskID, err)
+	insp, err := s.runner.Run(taskID, s.webhook)
+	elapsed := time.Since(start)
+	if err != nil {
+		log.Printf("scheduler: FIRE fail task id=%d name=%q duration=%s err=%v", taskID, taskName, elapsed, err)
+		return
+	}
+	anom := 0
+	status := ""
+	inspID := uint64(0)
+	if insp != nil {
+		anom = insp.AnomalyCount
+		status = insp.Status
+		inspID = insp.ID
+	}
+	log.Printf("scheduler: FIRE done task id=%d name=%q inspection_id=%d status=%s anomalies=%d duration=%s",
+		taskID, taskName, inspID, status, anom, elapsed)
+}
+
+func (s *Scheduler) logRegisteredSnapshot() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, entryID := range s.entries {
+		entry := s.cron.Entry(entryID)
+		next := "n/a"
+		if !entry.Next.IsZero() {
+			next = entry.Next.Format(time.RFC3339)
+		}
+		log.Printf("scheduler: entry task_id=%d next_run=%s", id, next)
 	}
 }
 
@@ -132,5 +171,5 @@ func (s *Scheduler) EntryCount() int {
 
 // TriggerForTest 直接触发 fire（测试用）
 func (s *Scheduler) TriggerForTest(taskID uint64) {
-	s.fire(taskID)
+	s.fire(taskID, "test", "")
 }

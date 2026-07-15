@@ -44,16 +44,17 @@ type Rule struct {
 }
 
 type Task struct {
-	ID           uint64    `gorm:"primaryKey" json:"id"`
-	Name         string    `gorm:"size:128" json:"name"`
-	ClusterID    uint64    `json:"cluster_id"`
-	Cluster      *Cluster  `gorm:"foreignKey:ClusterID" json:"cluster,omitempty"`
-	ScheduleType string    `gorm:"size:16;default:cron" json:"schedule_type"`
-	CronExpr     string    `gorm:"size:64" json:"cron_expr"`
-	Status       string    `gorm:"size:16;default:active" json:"status"`
-	Rules        []Rule    `gorm:"many2many:task_rules" json:"rules,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID             uint64       `gorm:"primaryKey" json:"id"`
+	Name           string       `gorm:"size:128" json:"name"`
+	ClusterID      uint64       `json:"cluster_id"`
+	Cluster        *Cluster     `gorm:"foreignKey:ClusterID" json:"cluster,omitempty"`
+	ScheduleType   string       `gorm:"size:16;default:cron" json:"schedule_type"`
+	CronExpr       string       `gorm:"size:64" json:"cron_expr"`
+	Status         string       `gorm:"size:16;default:active" json:"status"`
+	Rules          []Rule       `gorm:"many2many:task_rules" json:"rules,omitempty"`
+	LastInspection *Inspection  `gorm:"-" json:"last_inspection,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
 }
 
 type Inspection struct {

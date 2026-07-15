@@ -270,7 +270,16 @@ func (s *TaskService) List(page, pageSize int, name string, clusterID uint64, st
 	}
 	err := q.Preload("Cluster").Preload("Rules").Order("id desc").
 		Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error
-	return items, total, err
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range items {
+		var insp model.Inspection
+		if e := s.DB.Where("task_id = ?", items[i].ID).Order("id desc").First(&insp).Error; e == nil {
+			items[i].LastInspection = &insp
+		}
+	}
+	return items, total, nil
 }
 
 func (s *TaskService) Create(req model.CreateTaskRequest) (*model.Task, error) {

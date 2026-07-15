@@ -40,11 +40,22 @@
         </el-table-column>
         <el-table-column prop="cron_expr" label="Cron" />
         <el-table-column prop="status" label="状态" width="100" />
-        <el-table-column label="操作" width="240">
+        <el-table-column label="最近执行" min-width="180">
+          <template #default="{ row }">
+            <span v-if="row.last_inspection">
+              #{{ row.last_inspection.id }} · {{ row.last_inspection.status }} · 异常{{ row.last_inspection.anomaly_count }}
+              <br />
+              <small>{{ formatTime(row.last_inspection.started_at) }}</small>
+            </span>
+            <span v-else class="muted">尚未执行</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="280">
           <template #default="{ row }">
             <button class="btn btn-ghost run" type="button" @click="openEdit(row)">编辑</button>
             <button class="btn btn-ghost run" type="button" @click="remove(row.id)">删除</button>
             <button class="btn btn-ghost run" type="button" @click="run(row.id)">执行</button>
+            <button class="btn btn-ghost run" type="button" @click="openInspections(row)">记录</button>
           </template>
         </el-table-column>
       </el-table>
@@ -102,6 +113,17 @@
         <button class="btn btn-primary" type="button" @click="submit">确定</button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="inspDialog" :title="`巡检记录 · ${inspTaskName}`" width="640px">
+      <el-table :data="inspItems" v-loading="inspLoading" empty-text="暂无巡检记录" max-height="360">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="status" label="状态" width="90" />
+        <el-table-column prop="anomaly_count" label="异常数" width="90" />
+        <el-table-column label="开始时间">
+          <template #default="{ row }">{{ formatTime(row.started_at) }}</template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -113,6 +135,7 @@ import {
   deleteTask,
   fetchClusters,
   fetchRules,
+  fetchTaskInspections,
   fetchTasks,
   getTask,
   runTask,
@@ -136,6 +159,19 @@ const form = ref({
   cron_expr: '*/5 * * * *',
   status: 'active',
 })
+const inspDialog = ref(false)
+const inspLoading = ref(false)
+const inspItems = ref<any[]>([])
+const inspTaskName = ref('')
+
+function formatTime(v: string) {
+  if (!v) return '-'
+  try {
+    return new Date(v).toLocaleString()
+  } catch {
+    return v
+  }
+}
 
 async function loadPickers() {
   const [clusters, rules] = await Promise.all([
@@ -254,6 +290,21 @@ async function run(id: number) {
   }
 }
 
+async function openInspections(row: any) {
+  inspTaskName.value = row.name || `#${row.id}`
+  inspDialog.value = true
+  inspLoading.value = true
+  try {
+    const data = await fetchTaskInspections(row.id, { page: 1, page_size: 20 })
+    inspItems.value = data.items || []
+  } catch (e: any) {
+    inspItems.value = []
+    ElMessage.error(e?.response?.data?.message || e?.message || '加载巡检记录失败')
+  } finally {
+    inspLoading.value = false
+  }
+}
+
 onMounted(async () => {
   await loadPickers()
   await load()
@@ -282,5 +333,13 @@ onMounted(async () => {
   padding: 0 10px;
   font-size: 12px;
   margin-right: 4px;
+}
+.muted {
+  opacity: 0.55;
+  font-size: 12px;
+}
+small {
+  opacity: 0.7;
+  font-size: 11px;
 }
 </style>
